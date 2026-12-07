@@ -165,6 +165,6 @@ Configured in `appsettings.json`:
 ---
 
 ## Related Documents
-* [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md)
-* [Prompt-Pipeline.md](file:///d:/Business_OS/BusinessOS/docs/Prompt-Pipeline.md)
-* [Vector-Search.md](file:///d:/Business_OS/BusinessOS/docs/Vector-Search.md)
+* [AI-Agent.md](AI-Agent.md)
+* [Prompt-Pipeline.md](Prompt-Pipeline.md)
+* [Vector-Search.md](Vector-Search.md)
