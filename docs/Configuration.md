@@ -30,6 +30,7 @@ Do not put passwords in committed appsettings*.json files.
 | Jwt:Audience | Token audience | Must match the API contract. |
 | Jwt:ExpiryMinutes | Access-token lifetime | Current development configuration uses a short-lived access token. |
 | Auth:RefreshTokenDays | Refresh-token lifetime | Keep consistent with session policy. |
+| Ai:ApiKey, Ai:BaseUrl, Ai:ModelId | Configured Cursor-compatible LLM client | Used by the alternate configured chat client. |
 | Ai:OpenAiApiKey | OpenAI credential | Required for OpenAI-backed capabilities. |
 | Ai:OpenAiModel | Chat model selection | Use a model supported by the configured client. |
 | Ai:OpenAiEmbeddingModel | Embedding model | Must match the configured vector dimensions. |
