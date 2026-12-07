@@ -29,7 +29,8 @@ Recommended: dashboard, inventory, sales, and AI assistant.
   <a href="#-architecture">Architecture</a> •
   <a href="#-technology-stack">Tech Stack</a> •
   <a href="#-getting-started">Getting Started</a> •
-  <a href="#-documentation">Documentation</a>
+  <a href="#-documentation">Documentation</a> •
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
@@ -205,70 +206,76 @@ BusinessOS includes detailed technical documentation to help developers understa
 
 ## Getting Started
 
-Follow these instructions to run the backend locally.
+The easiest way for a new contributor to run the complete application is the **Windows + Docker workflow**. It starts the API, Angular frontend, Qdrant, and an isolated Microsoft SQL Server development database. You do not need to install SQL Server or Node.js locally for this workflow.
 
 ### Prerequisites
 
-Make sure you have:
+- [Git for Windows](https://git-scm.com/downloads)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) running with its engine ready
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Microsoft SQL Server (SQL Server Express is suitable for the documented local Windows setup)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [Git](https://git-scm.com/)
-- An OpenAI API key (for AI functionality)
+### 1. Clone both repositories side by side
 
-### 1. Clone the Repository
+The backend Docker Compose configuration uses the sibling frontend folder as its build context. Keep both repositories under the same parent directory:
 
-```bash
+~~~powershell
+mkdir C:\dev
+cd C:\dev
+
 git clone https://github.com/aliahsan9/BusinessOS.git
+git clone https://github.com/aliahsan9/BusinessOS_UI.git
 
-cd BusinessOS
-```
+cd .\BusinessOS
+~~~
 
-### 2. Start the local dependencies
+If C:\dev already exists, simply change into it instead of creating it again.
 
-The root docker-compose.yml starts **Qdrant only**. It does not start SQL Server or the API. The default development connection string targets an existing SQL Server Express instance at localhost\SQLEXPRESS. Make sure that SQL Server instance is running, or override the connection string for your own SQL Server environment.
+### 2. Generate local configuration
 
-```bash
-docker compose -f docker-compose.yml up -d
-```
+~~~powershell
+.\dev.ps1 setup
+~~~
 
-For the complete containerized Windows workflow and optional SQL Server container, follow [deploy/README.md](deploy/README.md).
+This creates gitignored local environment files and a localhost development certificate. It does not overwrite existing local configuration.
 
-### 3. Configure Application Settings
+### 3. Start BusinessOS
 
-Configure your local database connection, authentication secret, and AI credentials using environment variables or ASP.NET Core User Secrets.
+~~~powershell
+.\dev.ps1 start
+~~~
 
-Example:
+On first start, the helper starts SQL Server and Qdrant, checks and applies pending EF Core migrations to the isolated **BusinessOS_DockerDev** database, and then starts the API and Angular containers.
 
-```bash
-ConnectionStrings__DefaultConnection="your-sql-server-connection-string"
+### 4. Open the application
 
-Jwt__Key="your-secure-secret-key-of-at-least-32-characters"
+| Service | Local URL |
+|---|---|
+| Angular frontend | http://127.0.0.1:4200 |
+| ASP.NET Core API | http://127.0.0.1:5162 |
+| Scalar API reference | http://127.0.0.1:5162/scalar |
+| Qdrant dashboard | http://127.0.0.1:6333/dashboard |
 
-Ai__OpenAiApiKey="your-openai-api-key"
-```
+An OpenAI API key is optional for starting the core application. AI features that require paid OpenAI calls remain unavailable until a valid key is configured in the ignored deploy/env/.env.dev file.
 
-Never commit API keys, passwords, JWT secrets, or production connection strings to Git.
+### 5. Stop the environment
 
-### 4. Apply SQL Server Database Migrations
+~~~powershell
+.\dev.ps1 stop
+~~~
 
-```bash
-dotnet ef database update \
-  --project BusinessOS.Infrastructure \
-  --startup-project BusinessOS.API
-```
+This stops containers but preserves database and Qdrant volumes. Do not use docker compose down -v unless you intentionally want to delete local data.
 
-### 5. Run the Backend
+**Resource note:** The optional SQL Server container image is large. The startup script requires at least 8 GB free on the C: drive before pulling it. Allow Docker Desktop enough memory and disk space.
 
-```bash
-dotnet run --project BusinessOS.API
-```
+### Alternative: run services directly on Windows
 
-The API runs using the configured application URLs.
+For IDE debugging and hot reload, contributors can use Workflow A. It requires Node.js/npm and a local SQL Server Express instance; Docker runs Qdrant only. See [deploy/README.md](deploy/README.md) for exact commands and database safety notes.
 
-Open the configured Swagger/OpenAPI endpoint to explore available API operations.
+For the full walkthrough, troubleshooting, architecture reading order, testing instructions, and contribution workflow, read:
 
+- [Developer Onboarding](docs/DEVELOPER_ONBOARDING.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Deployment and local environment guide](deploy/README.md)
 
 ---
 
