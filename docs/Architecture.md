@@ -1,150 +1,103 @@
-# Architecture Guide: BusinessOS Backend
+# BusinessOS Architecture
 
-## Purpose
-This document provides an in-depth architectural breakdown of the BusinessOS backend. It explains the high-level system design, Clean Architecture layer separation, Domain-Driven Design (DDD) principles, CQRS patterns, multi-tenancy model, and asynchronous vector processing design.
+## What BusinessOS is
 
----
+BusinessOS is a multi-tenant business operations platform with an AI employee layer. It brings core business records—customers, products, inventory, sales, orders, quotations, purchases, invoices, expenses, projects, tasks, reports, and tenant administration—behind one ASP.NET Core API. Its Angular client is maintained separately in [BusinessOS_UI](https://github.com/aliahsan9/BusinessOS_UI).
 
-## Responsibilities
-* Enforce strict dependency boundaries using Clean Architecture principles.
-* Isolate business rules within `BusinessOS.Domain` from infrastructure or framework concerns.
-* Encapsulate application use-cases inside `BusinessOS.Application` using MediatR Commands and Queries.
-* Provide robust persistence, AI, vector search, and external payment integrations inside `BusinessOS.Infrastructure` and `BusinessOS.Persistence`.
-* Expose secure, validated, multi-tenant HTTP minimal endpoints via `BusinessOS.API`.
+The product direction is a supervised one-person-company workspace: specialist AI employees help with business work, while the founder retains control over sensitive and high-impact actions. Do not interpret planned roadmap items as shipped capabilities; see [Product Overview](PRODUCT_OVERVIEW.md) and [Roadmap and Status](ROADMAP_AND_STATUS.md).
 
----
+## Verified technology baseline
 
-## How It Works
-BusinessOS is structured around 5 core projects:
+- .NET 10 / ASP.NET Core Web API using Minimal API endpoint groups.
+- Clean Architecture-style separation across Domain, Application, Infrastructure, and API projects.
+- MediatR and FluentValidation for application use cases that use the request/handler pipeline.
+- Entity Framework Core 10 with **Microsoft SQL Server** (Microsoft.EntityFrameworkCore.SqlServer).
+- ASP.NET Core Identity, JWT bearer authentication, and permission-based authorization.
+- Qdrant for vector storage and semantic retrieval.
+- OpenAI-backed chat and embedding services, with a configured LLM client router.
+- Serilog for structured logging; SignalR for application notifications.
+- Docker Compose for local supporting infrastructure (the root compose file starts Qdrant; SQL Server is configured separately).
 
-1. **`BusinessOS.Domain`**: Core domain model containing entities, value objects, domain enums, and base interfaces (`AuditableEntity`, `ISoftDelete`). It has **zero dependencies** on external frameworks.
-2. **`BusinessOS.Application`**: Application business logic orchestrated by MediatR handlers, FluentValidation rules, pipeline behaviors, and DTO definitions. Depends only on `BusinessOS.Domain`.
-3. **`BusinessOS.Infrastructure`**: Concrete implementations of application interfaces including AI services (`OpenAiChatClient`), Vector DB (`QdrantVectorStore`), payment gateways, email, identity (`JwtTokenGenerator`), and background services.
-4. **`BusinessOS.Persistence`**: Entity Framework Core database context (`ApplicationDbContext`), PostgreSQL entity configurations, audit logging, soft delete interceptors, and EF migrations.
-5. **`BusinessOS.API`**: ASP.NET Core 10 web application containing middleware, minimal API endpoint maps, SignalR hubs, OpenAPI configuration, and IoC bootstrapping.
+## Runtime project responsibilities
 
-```mermaid
-graph TD
-    API["BusinessOS.API"] --> Application["BusinessOS.Application"]
-    API --> Infrastructure["BusinessOS.Infrastructure"]
-    API --> Persistence["BusinessOS.Persistence"]
-    
-    Infrastructure --> Application
-    Persistence --> Application
-    
-    Application --> Domain["BusinessOS.Domain"]
-    Infrastructure --> Domain
-    Persistence --> Domain
-```
+| Project | Responsibility |
+|---|---|
+| BusinessOS.Domain | Business entities, enums, domain concepts, and core rules. |
+| BusinessOS.Application | Use-case contracts, DTOs, service interfaces, validation, and MediatR handlers where adopted. |
+| BusinessOS.Infrastructure | BusinessOSDbContext, SQL Server EF Core configuration and migrations, Identity implementation, AI/agent runtime, Qdrant, payments, integrations, background services, and concrete service implementations. |
+| BusinessOS.API | ASP.NET Core host, Minimal API endpoints, middleware, authentication/authorization, API versioning, health checks, SignalR hubs, and OpenAPI/Scalar. |
+| BusinessOS.Persistence | Present in the solution; inspect its current project references before assuming it is the runtime persistence owner. The API currently references Infrastructure, where the active DbContext and provider registration live. |
 
----
+The Angular UI is not in this repository. It lives in the separate [BusinessOS_UI repository](https://github.com/aliahsan9/BusinessOS_UI).
 
-## Execution Flow
+## High-level architecture
 
-### System Boundary Execution Flow
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Client Application
-    participant API as BusinessOS.API (Endpoints)
-    participant Pipe as Pipeline Behaviors
-    participant Handler as MediatR Handler
-    participant Service as Infrastructure Service
-    participant DB as PostgreSQL DbContext
-    participant AI as Qdrant / OpenAI Services
+~~~mermaid
+flowchart TD
+    UI[Angular 19 BusinessOS_UI] -->|HTTPS / SignalR| API[ASP.NET Core 10 API]
+    API --> MW[Middleware: auth, tenant, errors, correlation]
+    MW --> EP[Versioned Minimal API endpoint groups]
+    EP --> APP[Application use cases / MediatR where used]
+    APP --> DOM[Domain entities and rules]
+    APP --> INF[Infrastructure services]
+    INF --> DB[(Microsoft SQL Server)]
+    INF --> AI[AI employee and copilot runtime]
+    AI --> LLM[OpenAI / configured LLM clients]
+    AI --> RAG[RAG and semantic retrieval]
+    RAG --> Q[(Qdrant)]
+    INF --> BG[Background services and outbox processing]
+    API <--> RT[SignalR notifications]
+~~~
 
-    User->>API: HTTP Request (Headers: Authorization, X-Tenant-Id)
-    API->>API: Tenant & Auth Middleware Resolution
-    API->>Pipe: Dispatch MediatR Command / Query
-    Pipe->>Pipe: Execute ValidationBehavior & LoggingBehavior
-    Pipe->>Handler: Invoke Handle(command, cancellationToken)
-    Handler->>DB: Query / Mutate Domain Entities
-    opt AI or Vector Operation
-        Handler->>AI: Vector Search / LLM Completion
-        AI-->>Handler: Context Documents / AI Reply
-    end
-    DB-->>Handler: Persisted State / Result
-    Handler-->>API: Return Result / DTO
-    API-->>User: HTTP 200 OK / 201 Created (JSON)
-```
+## Request and data flow
 
----
+1. The browser calls a versioned API route (business APIs use /api/v1) and sends its bearer token.
+2. ASP.NET Core middleware validates the session and resolves the authenticated user's tenant membership. A supplied X-Tenant-ID is checked against the authenticated membership; it is not trusted as an arbitrary tenant selector.
+3. Endpoint-level authentication and permission requirements are evaluated.
+4. The endpoint invokes an application service or MediatR request, depending on the feature's existing implementation.
+5. Application logic validates input and applies business rules.
+6. Infrastructure persists relational data through BusinessOSDbContext and EF Core on SQL Server.
+7. Where a tracked entity is configured for semantic indexing, the vector outbox interceptor writes an outbox record in the same SQL Server save transaction. A background worker later projects and embeds the content and synchronizes it to Qdrant.
+8. The API returns a typed response; notifications may be delivered through SignalR.
 
-## Dependencies
-* **.NET 10 Runtime**: Next-generation web performance.
-* **MediatR**: In-process messaging for CQRS.
-* **FluentValidation**: Request model validation.
-* **Entity Framework Core 10 & Npgsql**: Relational database ORM with PostgreSQL.
-* **Qdrant.Client**: gRPC client for Qdrant Vector Database.
-* **OpenAI SDK**: Embedding and Chat Completions API.
-* **Serilog**: Structured logging provider.
+## Multi-tenancy and security boundaries
 
----
+- The authenticated user and tenant membership determine the effective tenant context.
+- EF Core global query filters scope configured tenant-owned entities by TenantId and soft-delete state.
+- SaveChanges logic assigns tenant IDs to new tenant-owned records and prevents ordinary updates from changing an existing tenant ID.
+- Agent tools are checked against both the user's application permissions and the selected employee's tenant-specific tool allowlist.
+- The agent risk classifier defaults unknown tools to Critical. Mutating tools require the explicit confirmation path; approval and execution are distinct operations.
+- Privileged cross-tenant operations must be explicit, narrowly scoped, audited, and tested. IgnoreQueryFilters is not a routine application query pattern.
 
-## Used By
-* Frontend Single Page Applications (SPAs)
-* Mobile Applications
-* Background Worker Processes & Scheduled Webhooks
+These controls are application safeguards. Do not describe EF global query filters as SQL Server row-level security unless database RLS is separately implemented and verified.
 
----
+## AI employee architecture
 
-## Calls To
-* PostgreSQL Database Server
-* Qdrant Vector DB Instance
-* OpenAI REST API Endpoints
-* Stripe, JazzCash, & EasyPaisa Payment Webhooks / Gateways
+The agent path is built around tenant-aware employee profiles, chat/runtime orchestration, planning, persisted workflow runs and steps, tool execution, context/memory services, and audit/observability hooks.
 
----
+- System employee profiles define default personas.
+- A tenant can override supported profile settings such as display name, role title, specialty, language, activation, and allowed tools without editing the shared system profile.
+- Tool execution checks the user's permissions and the employee's allowlist server-side.
+- Read-only tools can be executed within the applicable permission rules. Mutating tools require explicit confirmation.
+- Supported action proposals have a review/decision endpoint and a separate execution endpoint. A decision alone must not be described as executing the action.
+- Existing workflows persist run/step status and progress; durable scheduling, generalized inter-agent delegation, and other roadmap capabilities must be treated as planned unless the code proves otherwise.
 
-## Important Classes
-* `Program.cs` (`BusinessOS.API`): Application host entry point and middleware pipeline composer.
-* `ApplicationDbContext` (`BusinessOS.Persistence`): Core EF Core DbContext managing entity sets and tenant query filters.
-* `TenantContextService` (`BusinessOS.Infrastructure`): Holds request-scoped tenant state (`ITenantContext`).
-* `AiChatService` (`BusinessOS.Infrastructure`): High-level service orchestrating chat, prompt assembly, and RAG context.
-* `AgentPlanner` (`BusinessOS.Infrastructure`): Autonomous tool selector and multi-step plan generator.
+See [AI Agent](AI-Agent.md), [Agent Tool Permissions](AGENT_TOOL_PERMISSIONS.md), [Sales Agent Approvals](SALES_AGENT_ACTION_APPROVALS.md), and [RAG](RAG.md).
 
----
+## API contract and observability
 
-## Important Interfaces
-* `ITenantContext`: Provides tenant ID, name, status, and tenant resolution scope.
-* `ICurrentUserService`: Exposes current authenticated user claims (`UserId`, `Email`, `Roles`, `Permissions`).
-* `ILlmChatClient`: Abstraction over LLM completions (OpenAI, Cursor router).
-* `IVectorStore`: Abstraction over vector database operations (upsert, similarity search, delete).
-* `IAgentPlanner`: Agent execution planning contract.
+- Business API routes are versioned under /api/v1; health probes and SignalR paths are documented separately in [API Versioning](API-Versioning.md).
+- OpenAPI and Scalar expose the API contract in development.
+- Serilog provides structured logs; correlation and tenant context are added through the request pipeline.
+- Entity, RBAC, tenant, and AI audit records are persisted where implemented.
+- Health checks cover the relational database and Qdrant.
 
----
+## Related documents
 
-## Important Methods
-* `Program.Main / WebApplication.Run()`: Bootstraps services and maps endpoints.
-* `ApplicationDbContext.OnModelCreating()`: Configures global query filters for multi-tenancy (`TenantId`) and soft delete (`IsDeleted`).
-* `QdrantVectorStore.SearchAsync()`: Executes vector similarity queries against collection indices.
-* `LlmChatClientRouter.GetClient()`: Resolves active LLM model provider.
-
----
-
-## Configuration
-Architectural settings are populated via `appsettings.json` and environment variables bound to strong option classes:
-* `JwtOptions`: `SecretKey`, `Issuer`, `Audience`, `ExpiryMinutes`.
-* `AiOptions`: `OpenAiApiKey`, `DefaultModel`, `Temperature`, `MaxTokens`.
-* `QdrantOptions`: `Host`, `Port`, `ApiKey`, `CollectionName`.
-
----
-
-## Common Pitfalls
-* **Direct DbContext Usage in API Endpoints**: Endpoints should dispatch MediatR requests rather than executing DbContext calls directly to preserve CQRS boundaries.
-* **Bypassing Tenant Filters**: Executing raw SQL queries (`FromSqlRaw`) bypasses EF Core global query filters unless `WHERE "TenantId" = @tenantId` is manually specified.
-* **Async Deadlocks**: Avoid calling `.Result` or `.Wait()` on MediatR dispatchers or DbContext tasks.
-
----
-
-## Future Improvements
-* Implement Distributed Cache (Redis) for tenant feature flags and permission matrices.
-* Add event-driven domain event dispatching via MassTransit / RabbitMQ for inter-service communication.
-
----
-
-## Related Documents
-* [Request-Lifecycle.md](file:///d:/Business_OS/BusinessOS/docs/Request-Lifecycle.md)
-* [CQRS.md](file:///d:/Business_OS/BusinessOS/docs/CQRS.md)
-* [Database.md](file:///d:/Business_OS/BusinessOS/docs/Database.md)
-* [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md)
+- [Product Overview](PRODUCT_OVERVIEW.md)
+- [Technology Stack](TECHNOLOGY_STACK.md)
+- [Database and Multi-Tenancy](Database.md)
+- [Request Lifecycle](Request-Lifecycle.md)
+- [Agent Workforce](AGENT_WORKFORCE.md)
+- [Developer Onboarding](DEVELOPER_ONBOARDING.md)
+- [Deployment](Deployment.md)
