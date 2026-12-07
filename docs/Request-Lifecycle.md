@@ -147,6 +147,6 @@ app.UseAuthorization();
 ---
 
 ## Related Documents
-* [Middleware.md](file:///d:/Business_OS/BusinessOS/docs/Middleware.md)
-* [CQRS.md](file:///d:/Business_OS/BusinessOS/docs/CQRS.md)
-* [Error-Handling.md](file:///d:/Business_OS/BusinessOS/docs/Error-Handling.md)
+* [Middleware.md](Middleware.md)
+* [CQRS.md](CQRS.md)
+* [Error-Handling.md](Error-Handling.md)
