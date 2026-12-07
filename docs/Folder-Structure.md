@@ -108,6 +108,6 @@ The root docker-compose.yml starts Qdrant only. SQL Server is an external local 
 - Keep domain concepts independent of API and infrastructure implementation details.
 - Keep SQL Server access behind the active DbContext/application abstractions.
 - Tenant ownership and authorization must be enforced by backend code.
-- Do not add PostgreSQL/Npgsql dependencies or provider-specific examples; the relational provider is SQL Server.
+- Use Microsoft SQL Server and the EF Core SQL Server provider for relational persistence and migration examples.
 - Keep generated build output, secrets, and local environment files out of source control.
 - Update the relevant docs index when adding a new maintained document.
