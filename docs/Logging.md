@@ -89,5 +89,5 @@ Tracks security and permission modifications:
 ---
 
 ## Related Documents
-* [Middleware.md](file:///d:/Business_OS/BusinessOS/docs/Middleware.md)
-* [Error-Handling.md](file:///d:/Business_OS/BusinessOS/docs/Error-Handling.md)
+* [Middleware.md](Middleware.md)
+* [Error-Handling.md](Error-Handling.md)
