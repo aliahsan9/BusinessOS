@@ -43,7 +43,7 @@ graph TD
 
     subgraph Persistence ["AddPersistence()"]
         DbContext[ApplicationDbContext]
-        PostgreSQL[(Npgsql PostgreSQL)]
+        PostgreSQL[(Microsoft SQL Server)]
     end
 
     AddApp --> Application
@@ -145,5 +145,5 @@ services.Configure<QdrantOptions>(configuration.GetSection("Qdrant"));
 ---
 
 ## Related Documents
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
-* [Services.md](file:///d:/Business_OS/BusinessOS/docs/Services.md)
+* [Architecture.md](Architecture.md)
+* [Services.md](Services.md)
