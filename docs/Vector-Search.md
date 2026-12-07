@@ -7,7 +7,7 @@ This document provides an in-depth technical analysis of the Vector Search and O
 
 ## Responsibilities
 * Capture entity changes (Insert, Update, Delete) transactionally using `VectorSyncOutboxInterceptor`.
-* Write outbox messages (`VectorSyncOutboxMessage`) to PostgreSQL inside the active EF Core transaction.
+* Write outbox messages (`VectorSyncOutboxMessage`) to Microsoft SQL Server inside the active EF Core transaction.
 * Asynchronously poll outbox records using `VectorSyncBackgroundService`.
 * Project domain entities into searchable vector documents via `VectorEntityProjectorRegistry`.
 * Generate 1536-dimensional float vector embeddings via `OpenAiEmbeddingGenerator` (`text-embedding-3-small`).
@@ -21,7 +21,7 @@ This document provides an in-depth technical analysis of the Vector Search and O
 Rather than executing synchronous vector database HTTP/gRPC calls during user HTTP requests, BusinessOS employs an **Outbox Transactional Pattern**:
 
 1. When a user creates/updates an entity (e.g. `Customer`, `Product`, `Invoice`), `VectorSyncOutboxInterceptor` intercepts the `DbContext.SaveChangesAsync()` call.
-2. An outbox entry (`VectorSyncOutboxMessage`) is added to PostgreSQL in the **same database transaction**.
+2. An outbox entry (`VectorSyncOutboxMessage`) is added to Microsoft SQL Server in the **same database transaction**.
 3. `VectorSyncBackgroundService` polls pending outbox messages in background batches.
 4. The background worker passes entities to `VectorEntityProjectorRegistry`, generates embeddings via `OpenAiEmbeddingGenerator`, and calls `QdrantVectorStore.UpsertAsync()`.
 5. Upon successful Qdrant index confirmation, outbox status is updated to `VectorSyncStatus.Processed`.
@@ -31,7 +31,7 @@ graph TD
     UserReq[HTTP User Request] --> Endpoint[API Endpoint]
     Endpoint --> DbContext[ApplicationDbContext.SaveChangesAsync]
     
-    subgraph Transaction ["PostgreSQL Database Transaction"]
+    subgraph Transaction ["Microsoft SQL Server Database Transaction"]
         DbContext --> Entities[(Entity Records)]
         DbContext --> Interceptor[VectorSyncOutboxInterceptor]
         Interceptor --> Outbox[(VectorSyncOutboxMessages)]
@@ -59,7 +59,7 @@ sequenceDiagram
     autonumber
     actor User
     participant API as CustomerEndpoints
-    participant DB as DbContext (PostgreSQL)
+    participant DB as DbContext (Microsoft SQL Server)
     participant Interceptor as VectorSyncOutboxInterceptor
     participant Worker as VectorSyncBackgroundService
     participant OpenAI as OpenAiEmbeddingGenerator
