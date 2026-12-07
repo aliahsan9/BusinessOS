@@ -13,6 +13,7 @@ This documentation describes the code that exists in this repository. It disting
 | See the exact technology choices | [Technology Stack](TECHNOLOGY_STACK.md) |
 | Learn how the AI employee runtime works | [Agent Workforce](AGENT_WORKFORCE.md) and [AI Agent](AI-Agent.md) |
 | Run the project locally | [Developer Onboarding](DEVELOPER_ONBOARDING.md) |
+| Contribute code and open a pull request | [Contributing Guide](../CONTRIBUTING.md) |
 | Configure services and secrets | [Configuration](Configuration.md) |
 | Understand SQL Server persistence and tenant filters | [Database](Database.md) |
 | Deploy the API and supporting services | [Deployment](Deployment.md) |
