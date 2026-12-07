@@ -131,5 +131,5 @@ JWT settings are configured via `appsettings.json` under the `Jwt` section:
 ---
 
 ## Related Documents
-* [Authorization.md](file:///d:/Business_OS/BusinessOS/docs/Authorization.md)
-* [Configuration.md](file:///d:/Business_OS/BusinessOS/docs/Configuration.md)
+* [Authorization.md](Authorization.md)
+* [Configuration.md](Configuration.md)
