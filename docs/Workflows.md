@@ -42,7 +42,7 @@ sequenceDiagram
     actor Customer
     actor Rep as Sales Rep
     participant System as BusinessOS Backend
-    participant DB as PostgreSQL Database
+    participant DB as Microsoft SQL Server Database
     participant Gateway as Stripe Payment Gateway
 
     Customer->>Rep: Request Quote for Items
