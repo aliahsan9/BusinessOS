@@ -121,5 +121,5 @@ sequenceDiagram
 ---
 
 ## Related Documents
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
-* [Dependency-Injection.md](file:///d:/Business_OS/BusinessOS/docs/Dependency-Injection.md)
+* [Architecture.md](Architecture.md)
+* [Dependency-Injection.md](Dependency-Injection.md)
