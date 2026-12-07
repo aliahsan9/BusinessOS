@@ -1450,5 +1450,5 @@ erDiagram
 ---
 
 ## Related Documents
-* [Database.md](file:///d:/Business_OS/BusinessOS/docs/Database.md)
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
+* [Database.md](Database.md)
+* [Architecture.md](Architecture.md)
