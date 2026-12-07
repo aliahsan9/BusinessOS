@@ -104,6 +104,6 @@ sequenceDiagram
 ---
 
 ## Related Documents
-* [Controllers.md](file:///d:/Business_OS/BusinessOS/docs/Controllers.md)
-* [Request-Lifecycle.md](file:///d:/Business_OS/BusinessOS/docs/Request-Lifecycle.md)
-* [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md)
+* [Controllers.md](Controllers.md)
+* [Request-Lifecycle.md](Request-Lifecycle.md)
+* [AI-Agent.md](AI-Agent.md)
