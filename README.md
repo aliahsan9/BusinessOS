@@ -212,6 +212,7 @@ Follow these instructions to run the backend locally.
 Make sure you have:
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- Microsoft SQL Server (SQL Server Express is suitable for the documented local Windows setup)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Git](https://git-scm.com/)
 - An OpenAI API key (for AI functionality)
@@ -287,7 +288,7 @@ Keep environment-specific configuration outside source control.
 
 ## Project Goals & Future Direction
 
-BusinessOS is an evolving project focused on bringing business software and practical AI capabilities together.
+BusinessOS is an evolving project focused on bringing business software and practical AI capabilities together. See [Roadmap and Implementation Status](docs/ROADMAP_AND_STATUS.md) for a clear distinction between capabilities present in the current code and planned work.
 
 Areas of continued development include:
 
