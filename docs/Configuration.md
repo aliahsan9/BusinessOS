@@ -1,85 +1,79 @@
-# Configuration & Environment Matrix Guide: BusinessOS Backend
+# Configuration and Environment Variables
 
-## Purpose
-This document provides a comprehensive configuration guide for BusinessOS, covering `appsettings.json`, environment variable overrides, strong options bindings (`IOptions<T>`), connection strings, and secret management.
+BusinessOS uses ASP.NET Core configuration providers. JSON configuration supplies non-secret defaults; environment variables and User Secrets override those values. Production credentials belong in a secret manager or deployment environment, never in Git.
 
----
+## Relational database
 
-## Responsibilities
-* Provide typed option classes for application subsystems (`JwtOptions`, `AiOptions`, `QdrantOptions`, `VectorSyncOptions`, `StripeOptions`, `JazzCashOptions`, `EasyPaisaOptions`).
-* Standardize configuration structures across Development, Staging, and Production environments.
-* Keep credentials and API keys out of source control using environment variables.
+The only configured relational provider is **Microsoft SQL Server** through Entity Framework Core's Microsoft.EntityFrameworkCore.SqlServer provider.
 
----
+| Setting | Purpose |
+|---|---|
+| ConnectionStrings:DefaultConnection | SQL Server connection string |
+| ConnectionStrings__DefaultConnection | Environment-variable form |
 
-## How It Works
-Configuration properties are loaded during host initialization in `Program.cs`:
+The checked-in development default points to localhost\SQLEXPRESS using Windows Integrated Security. Change it for Docker, CI, staging, or production.
 
-```mermaid
-graph TD
-    App[appsettings.json] --> Config[IConfiguration Provider]
-    Env[Environment Variables] --> Config
-    Secrets[User Secrets / Key Vault] --> Config
+Example (PowerShell):
 
-    Config --> BindJwt[IOptions<JwtOptions>]
-    Config --> BindAi[IOptions<AiOptions>]
-    Config --> BindQdrant[IOptions<QdrantOptions>]
-    Config --> BindStripe[IOptions<StripeOptions>]
-```
+~~~powershell
+$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=BusinessOS;User Id=businessos_app;Password=<secret>;Encrypt=True;TrustServerCertificate=False"
+~~~
 
----
+Do not put passwords in committed appsettings*.json files.
 
-## Complete Options Matrix (`appsettings.json`)
+## Core settings
 
-| Section | Key | Default Value | Description |
-| :--- | :--- | :--- | :--- |
-| **`ConnectionStrings`** | `DefaultConnection` | `Server=localhost...` | PostgreSQL / SQL Server database connection string. |
-| **`Jwt`** | `Key` | *(user secrets or `Jwt__Key`)* | HMAC-SHA256 signing key. Required, at least 32 bytes, and never committed. |
-| | `Issuer` | `BusinessOS` | JWT token issuer string. |
-| | `Audience` | `BusinessOSUsers` | Target consumer audience. |
-| | `ExpiryMinutes` | `60` | Token expiration duration in minutes. |
-| **`Ai`** | `OpenAiApiKey` | `""` | OpenAI API key for completions & embeddings. |
-| | `OpenAiModel` | `gpt-4o-mini` | Default chat completion model. |
-| | `OpenAiEmbeddingModel` | `text-embedding-3-small` | 1536-dimensional embedding model. |
-| **`Qdrant`** | `Enabled` | `true` | Enable/Disable vector database synchronization. |
-| | `Host` | `localhost` | Qdrant database host address. |
-| | `Port` | `6334` | gRPC port for Qdrant client. |
-| | `CollectionName` | `businessos_knowledge` | Collection vector index identifier. |
-| **`VectorSync`** | `PollIntervalSeconds` | `5` | Background outbox polling frequency. |
-| | `BatchSize` | `25` | Number of outbox messages processed per batch. |
-| **`Stripe`** | `SecretKey` | `""` | Stripe REST API secret key (`sk_live_...`). |
-| | `WebhookSecret` | `""` | Stripe Webhook signature signing secret. |
-| **`Database`** | `ApplyMigrationsOnStartup`| `true` | Automatically run `DbContext.Database.Migrate()` on boot. |
+| Section / key | Purpose | Notes |
+|---|---|---|
+| Jwt:Key | JWT signing secret | Supply via User Secrets or Jwt__Key; use a strong secret of at least 32 bytes. |
+| Jwt:Issuer | Token issuer | Must match token validation configuration. |
+| Jwt:Audience | Token audience | Must match the API contract. |
+| Jwt:ExpiryMinutes | Access-token lifetime | Current development configuration uses a short-lived access token. |
+| Auth:RefreshTokenDays | Refresh-token lifetime | Keep consistent with session policy. |
+| Ai:OpenAiApiKey | OpenAI credential | Required for OpenAI-backed capabilities. |
+| Ai:OpenAiModel | Chat model selection | Use a model supported by the configured client. |
+| Ai:OpenAiEmbeddingModel | Embedding model | Must match the configured vector dimensions. |
+| Qdrant:Enabled | Enable vector operations | When disabled, vector background processing is skipped. |
+| Qdrant:Host | Qdrant host | Common local host value: localhost. |
+| Qdrant:Port | Qdrant gRPC port | The repository's local compose publishes gRPC on 6334. |
+| Qdrant:CollectionName | Vector collection | Keep aligned with the deployed collection. |
+| Qdrant:VectorSize | Embedding dimension | Must match the embedding model output. |
+| App:FrontendBaseUrl | Frontend origin | Used by flows that construct browser return links. |
+| Email:Enabled | Enable email delivery | Leave disabled until SMTP is configured and tested. |
+| Email:SmtpHost, Email:SmtpPort, Email:Username, Email:Password | SMTP configuration | Password is secret. |
+| ForwardedHeaders:KnownProxies | Trusted reverse proxies | Configure explicit trusted proxy IPs; do not trust arbitrary forwarded headers. |
 
----
+Payment-provider settings are optional and vary by enabled provider. See [Billing](Billing.md) and the provider-specific options in the application configuration. Development must use provider sandbox/test credentials.
 
-## Environment Variable Mapping Example
-To override configuration in Docker / Production environments:
+## Local setup with User Secrets
 
-```bash
-export ConnectionStrings__DefaultConnection="Host=prod-db;Database=BusinessOS;Username=app;Password=secret"
-export Jwt__Key="PROD_SECRET_KEY_MINIMUM_32_CHARACTERS_LONG"
-export Ai__OpenAiApiKey="sk-proj-prod-key"
-export Qdrant__Host="qdrant-cluster.internal"
-```
+Run from the repository root:
 
----
+~~~powershell
+dotnet user-secrets init --project BusinessOS.API
+dotnet user-secrets set "Jwt:Key" "<strong-local-secret>" --project BusinessOS.API
+dotnet user-secrets set "Ai:OpenAiApiKey" "<openai-key>" --project BusinessOS.API
+~~~
 
-## Dependencies
-* **Microsoft.Extensions.Options**: `IOptions<T>`, `IOptionsSnapshot<T>`.
+For a local SQL Server Express installation, the repository's development connection string can be used if the instance and database exist. For another SQL Server instance, override ConnectionStrings:DefaultConnection.
 
----
+## Configuration precedence
 
-## Used By
-* Application services and infrastructure providers across all layers.
+ASP.NET Core's normal provider order applies: later providers override earlier ones. In typical hosting, environment variables override JSON configuration. User Secrets are for local development and should not be treated as production secret storage.
 
----
+## Operational rules
 
-## Calls To
-* `builder.Services.Configure<TOptions>(builder.Configuration.GetSection("Key"))`
+- Never log API keys, passwords, bearer tokens, refresh tokens, or full connection strings.
+- Use a dedicated least-privilege SQL Server login for deployed environments.
+- Require TLS for production SQL Server connections and validate certificates.
+- Configure Qdrant network access and API keys for non-local deployments.
+- Use separate credentials and databases for development, test, staging, and production.
+- Validate configuration at startup where the application defines required options.
+- Document any newly introduced setting in this file and the relevant deployment guide.
 
----
+## Related documents
 
-## Related Documents
-* [Deployment.md](file:///d:/Business_OS/BusinessOS/docs/Deployment.md)
-* [Logging.md](file:///d:/Business_OS/BusinessOS/docs/Logging.md)
+- [Database](Database.md)
+- [Deployment](Deployment.md)
+- [Billing](Billing.md)
+- [Backup and Recovery](../deploy/docs/BACKUP_AND_RECOVERY.md)
