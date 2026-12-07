@@ -17,7 +17,7 @@ function Assert-Command {
 }
 function Invoke-ProjectScript {
     param([string]$Path, [string[]]$Arguments)
-    & $Path @Arguments
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Path @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw ('Command failed with exit code {0}: {1} {2}' -f $LASTEXITCODE, $Path, ($Arguments -join ' '))
     }
@@ -58,7 +58,7 @@ switch ($Action) {
             throw 'Docker is not running. Start Docker Desktop, wait until its engine is ready, and try again.'
         }
         Write-Host 'Starting development dependencies and checking database migrations...'
-        & (Join-Path $scripts 'start-dev.ps1') -Workflow B
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'start-env.ps1') -Environment dev
         $startCode = $LASTEXITCODE
         if ($startCode -eq 2) {
             Write-Host ''
@@ -66,7 +66,7 @@ switch ($Action) {
             Invoke-ProjectScript -Path (Join-Path $scripts 'migrate-db.ps1') -Arguments @('-Environment', 'dev', '-Action', 'update')
             Write-Host ''
             Write-Host 'Starting the API and Angular containers...'
-            Invoke-ProjectScript -Path (Join-Path $scripts 'start-dev.ps1') -Arguments @('-Workflow', 'B')
+            Invoke-ProjectScript -Path (Join-Path $scripts 'start-env.ps1') -Arguments @('-Environment', 'dev')
         }
         elseif ($startCode -ne 0) {
             throw "The development environment did not start (exit code $startCode). Review the output and docs/DEVELOPER_ONBOARDING.md."
