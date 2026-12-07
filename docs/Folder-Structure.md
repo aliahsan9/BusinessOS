@@ -143,5 +143,5 @@ graph TD
 ---
 
 ## Related Documents
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
-* [CQRS.md](file:///d:/Business_OS/BusinessOS/docs/CQRS.md)
+* [Architecture.md](Architecture.md)
+* [CQRS.md](CQRS.md)
