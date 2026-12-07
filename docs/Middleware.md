@@ -157,5 +157,5 @@ app.UseAuthorization();
 ---
 
 ## Related Documents
-* [Request-Lifecycle.md](file:///d:/Business_OS/BusinessOS/docs/Request-Lifecycle.md)
-* [Error-Handling.md](file:///d:/Business_OS/BusinessOS/docs/Error-Handling.md)
+* [Request-Lifecycle.md](Request-Lifecycle.md)
+* [Error-Handling.md](Error-Handling.md)
