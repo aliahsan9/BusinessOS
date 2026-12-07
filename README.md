@@ -102,6 +102,8 @@ BusinessOS follows Clean Architecture and Domain-Driven Design principles to sep
 
 ### High-Level System Architecture
 
+The active EF Core DbContext and SQL Server provider registration live in BusinessOS.Infrastructure. The solution contains a BusinessOS.Persistence project, but the API currently references Infrastructure for its runtime persistence path.
+
 ```mermaid
 graph TD
     Client[Web & Mobile Clients]
@@ -173,6 +175,11 @@ BusinessOS includes detailed technical documentation to help developers understa
 | Area | Documentation |
 |---|---|
 | Documentation Overview | [Documentation Index](docs/README.md) |
+| Product Overview | [Product Overview](docs/PRODUCT_OVERVIEW.md) |
+| Verified Technology Stack | [Technology Stack](docs/TECHNOLOGY_STACK.md) |
+| AI Employee Runtime | [Agent Workforce](docs/AGENT_WORKFORCE.md) |
+| Developer Setup | [Developer Onboarding](docs/DEVELOPER_ONBOARDING.md) |
+| Implementation Status | [Roadmap and Status](docs/ROADMAP_AND_STATUS.md) |
 | Architecture | [Architecture & Layering](docs/Architecture.md) |
 | Project Structure | [Folder Structure](docs/Folder-Structure.md) |
 | Request Processing | [Request Lifecycle](docs/Request-Lifecycle.md) |
@@ -219,13 +226,15 @@ git clone https://github.com/aliahsan9/BusinessOS.git
 cd BusinessOS
 ```
 
-### 2. Start Infrastructure
+### 2. Start the local dependencies
 
-Start the Microsoft SQL Server and Qdrant services configured in Docker Compose.
+The root docker-compose.yml starts **Qdrant only**. It does not start SQL Server or the API. The default development connection string targets an existing SQL Server Express instance at localhost\\SQLEXPRESS. Make sure that SQL Server instance is running, or override the connection string for your own SQL Server environment.
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.yml up -d
 ```
+
+For the complete containerized Windows workflow and optional SQL Server container, follow [deploy/README.md](deploy/README.md).
 
 ### 3. Configure Application Settings
 
@@ -243,7 +252,7 @@ Ai__OpenAiApiKey="your-openai-api-key"
 
 Never commit API keys, passwords, JWT secrets, or production connection strings to Git.
 
-### 4. Apply Database Migrations
+### 4. Apply SQL Server Database Migrations
 
 ```bash
 dotnet ef database update \
@@ -329,7 +338,7 @@ BusinessOS uses a separate Angular application for its web interface. The fronte
 - **Frontend:** [BusinessOS_UI — Angular Web Application](https://github.com/aliahsan9/BusinessOS_UI)
 - **Backend/API:** [BusinessOS — ASP.NET Core Backend](https://github.com/aliahsan9/BusinessOS)
 
-The two repositories are designed to work together: the Angular application communicates with the BusinessOS API for authenticated business operations, tenant-scoped data, and real-time notifications.
+The two repositories are designed to work together: the Angular application communicates with the BusinessOS API for authenticated business operations, tenant-scoped data, and real-time notifications. For a contributor setup walkthrough, see [Developer Onboarding](docs/DEVELOPER_ONBOARDING.md).
 
 To explore, run, or contribute to the frontend, visit the **BusinessOS_UI** repository:
 
