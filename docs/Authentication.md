@@ -15,7 +15,7 @@ This document explains the authentication architecture in BusinessOS, covering i
 ---
 
 ## How It Works
-BusinessOS uses ASP.NET Core Identity backed by PostgreSQL for user credential management and `JwtTokenGenerator` (`BusinessOS.Infrastructure`) for token issuance.
+BusinessOS uses ASP.NET Core Identity backed by Microsoft SQL Server for user credential management and `JwtTokenGenerator` (`BusinessOS.Infrastructure`) for token issuance.
 
 ```mermaid
 graph TD
