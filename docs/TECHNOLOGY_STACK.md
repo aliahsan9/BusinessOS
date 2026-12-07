@@ -11,7 +11,7 @@ This page records the technology choices verified in the current repository. It 
 | Validation | FluentValidation | Request/use-case validation |
 | Relational database | **Microsoft SQL Server** | Authoritative business and identity persistence |
 | ORM | Entity Framework Core 10 | Mapping, query filters, migrations, and SQL Server access |
-| SQL Server provider | Microsoft.EntityFrameworkCore.SqlServer | EF Core provider; no Npgsql/PostgreSQL provider is configured |
+| SQL Server provider | Microsoft.EntityFrameworkCore.SqlServer | EF Core provider used by the API runtime |
 | Identity | ASP.NET Core Identity | User and role persistence |
 | API authentication | JWT Bearer | Authenticated API sessions |
 | Authorization | RBAC and dynamic permission policies | Server-side access control |
