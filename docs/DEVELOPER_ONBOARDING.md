@@ -1,131 +1,182 @@
 # Developer Onboarding
 
-This guide helps a new contributor run and understand BusinessOS without guessing which database or repository to use.
+This guide takes a new contributor from a clean Windows machine to a running BusinessOS development environment. The recommended path uses Docker so contributors do not need to install SQL Server or Node.js locally.
 
-## Repositories
+## 1. Understand the two repositories
 
-- Backend/API: https://github.com/aliahsan9/BusinessOS
-- Angular frontend: https://github.com/aliahsan9/BusinessOS_UI
+BusinessOS is split into two repositories:
 
-The repositories are separate. The backend owns business rules, API contracts, authentication, authorization, tenant resolution, persistence, and AI tool execution. The Angular repository owns the browser experience and calls the backend API.
+| Repository | What it contains |
+|---|---|
+| [BusinessOS](https://github.com/aliahsan9/BusinessOS) | ASP.NET Core API, Domain, Application, Infrastructure, SQL Server persistence, AI services, tests, deployment scripts and backend documentation |
+| [BusinessOS_UI](https://github.com/aliahsan9/BusinessOS_UI) | Angular web application, UI components, pages, frontend services and browser tests |
 
-## Prerequisites
-
-- Git.
-- .NET 10 SDK.
-- SQL Server (the checked-in local development connection string targets SQL Server Express at localhost\SQLEXPRESS).
-- Docker Desktop for Qdrant.
-- Node.js/npm compatible with the Angular frontend repository.
-- Optional OpenAI API key for OpenAI-backed chat and embedding features.
-
-## 1. Clone the backend
-
-~~~powershell
-git clone https://github.com/aliahsan9/BusinessOS.git
-cd BusinessOS
-~~~
-
-## 2. Prepare SQL Server
-
-BusinessOS uses **Microsoft SQL Server** for relational persistence.
-
-The default local configuration in BusinessOS.API/appsettings.json targets:
+The Docker build expects the repositories to be siblings:
 
 ~~~text
-Server=localhost\SQLEXPRESS;Database=BusinessOS;Integrated Security=True;TrustServerCertificate=True;Encrypt=False;Connect Timeout=60
+C:\dev\
+├── BusinessOS\
+└── BusinessOS_UI\
 ~~~
 
-Make sure the SQL Server Express instance is running and that the configured database can be created/accessed by your Windows account. If you use another SQL Server instance, override ConnectionStrings:DefaultConnection using User Secrets or an environment variable.
+## 2. Install prerequisites
 
-For example:
+For the recommended container workflow, install:
 
-~~~powershell
-$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=BusinessOS;User Id=businessos_app;Password=<secret>;Encrypt=True;TrustServerCertificate=False"
-~~~
+- **Git for Windows** — clone the source code.
+- **.NET 10 SDK** — run the PowerShell setup and EF Core migration tools.
+- **Docker Desktop** — run SQL Server, Qdrant, API and Angular containers.
 
-Do not use Windows Integrated Security from a Linux SQL Server container unless you have deliberately configured a compatible authentication mechanism.
+Start Docker Desktop and wait until docker info succeeds.
 
-## 3. Start Qdrant
+Node.js/npm and a local SQL Server Express installation are only needed for the optional host-debugging workflow in [deploy/README.md](../deploy/README.md).
 
-The root docker-compose.yml starts Qdrant only; it does not start SQL Server or the API.
+## 3. Clone both repositories
 
-~~~powershell
-docker compose -f docker-compose.yml up -d
-docker compose -f docker-compose.yml ps
-~~~
-
-The local ports are REST 6333 and gRPC 6334. Qdrant is the semantic vector index; SQL Server remains the source of truth for business records.
-
-## 4. Configure local secrets
+Open PowerShell and run:
 
 ~~~powershell
-dotnet user-secrets init --project BusinessOS.API
-dotnet user-secrets set "Jwt:Key" "<strong-local-secret-at-least-32-bytes>" --project BusinessOS.API
-dotnet user-secrets set "Ai:OpenAiApiKey" "<openai-api-key>" --project BusinessOS.API
-~~~
+mkdir C:\dev
+cd C:\dev
 
-If required by your local setup, also set the SQL Server connection string and optional email/payment-provider credentials. Never commit secrets.
-
-## 5. Restore, migrate, and run the API
-
-~~~powershell
-dotnet restore BusinessOS.slnx
-dotnet build BusinessOS.slnx
-dotnet ef database update --project BusinessOS.Infrastructure --startup-project BusinessOS.API
-dotnet run --project BusinessOS.API
-~~~
-
-The deployment runbook documents the local API port and full container options. See [Deployment](Deployment.md) and [deploy/README.md](../deploy/README.md).
-
-## 6. Run the Angular frontend
-
-Clone the UI repository separately:
-
-~~~powershell
+git clone https://github.com/aliahsan9/BusinessOS.git
 git clone https://github.com/aliahsan9/BusinessOS_UI.git
-cd BusinessOS_UI
-npm ci
-npm start
+
+cd .\BusinessOS
 ~~~
 
-Check the frontend repository's README and environment/proxy configuration for the exact current start script and API target. The current local runbook documents the default API origin and Angular dev proxy.
+If C:\dev already exists, do not run mkdir again; simply cd C:\dev.
 
-## 7. Run tests
+## 4. Verify your tools
+
+~~~powershell
+git --version
+dotnet --list-sdks
+docker --version
+docker compose version
+docker info
+~~~
+
+Confirm that a .NET 10 SDK appears in the SDK list and Docker can connect to its engine.
+
+## 5. Generate local configuration
+
+Run the project helper from the backend repository:
+
+~~~powershell
+.\dev.ps1 setup
+~~~
+
+This calls the existing setup script. It creates local, gitignored environment files under deploy/env/ and a localhost development certificate. Existing local files are not overwritten.
+
+The recommended container workflow uses SQL_MODE=container and the separate database BusinessOS_DockerDev. It does not use or modify a contributor's existing SQL Server Express database named BusinessOS.
+
+Do not commit files under deploy/env/.env.* or private certificate files.
+
+## 6. Start the full application
+
+~~~powershell
+.\dev.ps1 start
+~~~
+
+The helper performs the first-run sequence:
+
+1. Confirms Docker is running and both repositories are present.
+2. Starts the SQL Server and Qdrant dependency containers.
+3. Checks EF Core migrations for the isolated development database.
+4. Applies pending migrations to BusinessOS_DockerDev when required.
+5. Starts the API and Angular web containers.
+
+The first run can take several minutes because Docker may need to download the SQL Server, .NET, Node, Nginx, and Qdrant images and build the application images.
+
+### Local URLs
+
+| Service | URL |
+|---|---|
+| Angular application | http://127.0.0.1:4200 |
+| ASP.NET Core API | http://127.0.0.1:5162 |
+| Scalar API reference | http://127.0.0.1:5162/scalar |
+| Qdrant dashboard | http://127.0.0.1:6333/dashboard |
+
+Qdrant's REST API is on port 6333 and its gRPC endpoint is on port 6334. SQL Server is published only on loopback port 14331 for local migration tooling.
+
+## 7. AI and external integrations
+
+An OpenAI API key is not required to start the core application. Without a configured key, features that need paid OpenAI chat, embeddings, or speech calls will not be available.
+
+If you want to enable them, open the gitignored file deploy/env/.env.dev and set OPENAI_API_KEY locally, then recreate/restart the API container. Never add the key to a committed file or issue.
+
+Email, Google sign-in, and payment-provider integrations also require their own valid configuration. They are optional for basic local development and should remain disabled unless you have test credentials.
+
+## 8. Stop the environment safely
+
+~~~powershell
+.\dev.ps1 stop
+~~~
+
+This stops the development containers and preserves named volumes. Your SQL Server and Qdrant data remain available the next time you start the environment.
+
+Do not use docker compose down -v as a normal stop command: the -v option deletes persistent volumes and local data.
+
+## 9. Daily development and debugging
+
+The recommended Docker workflow builds the API and frontend into containers. It is convenient for a consistent first-run experience, but it does not mount the source tree for hot reload. After changing code, rebuild the relevant application image using the deployment commands in [deploy/README.md](../deploy/README.md#15-rebuild-after-code-changes).
+
+For IDE debugging and hot reload, use **Workflow A** in [deploy/README.md](../deploy/README.md#3-workflow-a--everyday-coding). Workflow A runs API and Angular on Windows and uses Qdrant in Docker. It requires Node.js/npm and a local SQL Server Express instance. Read the database and migration warnings in that guide before using it.
+
+## 10. Run backend tests
 
 From the backend repository root:
 
 ~~~powershell
+dotnet restore BusinessOS.slnx
+dotnet build BusinessOS.slnx
 dotnet test BusinessOS.slnx
 ~~~
 
-Some tests use EF Core InMemory for isolated application behavior. Provider-specific behavior must be validated against SQL Server integration tests; an InMemory test does not prove SQL Server transaction, constraint, index, or query translation behavior.
+For changes involving SQL Server behavior, validate with the SQL Server provider as well. EF Core InMemory tests are useful for isolated logic but do not validate SQL Server-specific behavior.
 
-## Architecture for new contributors
+## 11. Understand the code before changing it
 
-1. Start with [Product Overview](PRODUCT_OVERVIEW.md) and [Architecture](Architecture.md).
-2. Read [Database](Database.md) before changing entities, tenant filters, migrations, or persistence behavior.
-3. Read [Agent Workforce](AGENT_WORKFORCE.md) before adding an AI tool or changing agent execution.
-4. Find the relevant endpoint in [Controllers](Controllers.md) and its use case/service in Application or Infrastructure.
-5. Keep authorization and tenant validation server-side. Never trust a tenant ID, role, permission, or action approval supplied only by the browser or model.
-6. Add tests and update the relevant documentation in the same change.
+A practical reading order:
 
-## Common local problems
+1. [Product Overview](PRODUCT_OVERVIEW.md) — product scope and business modules.
+2. [Documentation Index](README.md) — map of the technical documentation.
+3. [Architecture](Architecture.md) and [Folder Structure](Folder-Structure.md) — project boundaries and request flow.
+4. [Database](Database.md) — SQL Server persistence, tenant filters and data access.
+5. [Authentication](Authentication.md) and [Authorization](Authorization.md) — identity, permissions and access control.
+6. [Controllers](Controllers.md) — endpoint groups and API surface.
+7. [Agent Workforce](AGENT_WORKFORCE.md), [AI Agent](AI-Agent.md) and [RAG](RAG.md) — AI execution, tool permissions and retrieval.
 
-| Symptom | Checks |
+### Where should a change go?
+
+- **Domain:** business entities, value objects and domain rules.
+- **Application:** use cases, validation, contracts and orchestration.
+- **Infrastructure:** EF Core, SQL Server, external services, AI integrations and background services.
+- **API:** endpoint mapping, middleware, authentication setup and HTTP concerns.
+- **BusinessOS_UI:** Angular pages, components, state, API clients and browser experience.
+
+Keep tenant isolation and authorization enforced by the backend. Never trust a tenant ID, role, permission, or AI-generated instruction merely because the frontend or model supplied it.
+
+## 12. Troubleshooting
+
+| Problem | What to check |
 |---|---|
-| SQL connection refused | Verify SQL Server service/instance name, TCP settings, database availability, and connection string. |
-| Login failed for SQL Server | Check Windows identity or SQL login permissions and verify the configured SQL Server instance. |
-| Qdrant unavailable | Run docker compose ps and verify localhost:6333 and localhost:6334. |
-| Missing JWT configuration | Set Jwt:Key using User Secrets or environment variables. |
-| AI replies unavailable | Check Ai:OpenAiApiKey and configured provider/model options. |
-| Vector search empty | Check Qdrant:Enabled, collection/vector size, embedding configuration, and outbox worker logs. |
-| Frontend API errors | Check the Angular proxy/API base URL and confirm the backend is running. |
+| docker info cannot connect | Start Docker Desktop and wait for the engine to become ready. |
+| Setup says frontend repository is missing | Confirm BusinessOS_UI is cloned beside BusinessOS, not inside it. |
+| SQL Server image does not start | Ensure at least 8 GB is free on C: and Docker Desktop has enough memory/disk allocated. |
+| Port already in use | Stop another BusinessOS workflow or identify the process using 4200, 5162, 6333, or 14331. Do not run Workflow A and B together. |
+| Database migration fails | Check the Docker SQL Server container health and review the migration command output. Do not point the script at a database with important data. |
+| API container exits | Inspect docker logs businessos-dev-api-1; check the generated JWT key, SQL Server health, and migration status. |
+| AI features do not respond | Confirm a valid OPENAI_API_KEY is set in the ignored .env.dev file and the API container was recreated. |
+| Frontend cannot reach API | Confirm the API is running at port 5162 and use the configured frontend proxy. |
 
-## Related documentation
+For the complete environment reference, SQL Server options, logs, migrations, backups and advanced Docker workflows, see [deploy/README.md](../deploy/README.md).
 
+## Related contributor resources
+
+- [Contributing Guide](../CONTRIBUTING.md)
 - [Documentation Index](README.md)
 - [Technology Stack](TECHNOLOGY_STACK.md)
-- [Configuration](Configuration.md)
-- [Database](Database.md)
-- [Deployment](Deployment.md)
-- [Backup and Recovery](../deploy/docs/BACKUP_AND_RECOVERY.md)
+- [Configuration Reference](Configuration.md)
+- [Deployment Guide](Deployment.md)
