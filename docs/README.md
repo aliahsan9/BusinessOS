@@ -1,118 +1,137 @@
-# BusinessOS Backend Documentation Portal
+# BusinessOS Documentation
 
-Welcome to the comprehensive technical documentation for the **BusinessOS Backend API**—an enterprise-grade, multi-tenant Business Operating System built on **.NET 10**, **Clean Architecture**, **CQRS (MediatR)**, **Entity Framework Core (PostgreSQL)**, **Qdrant Vector Database**, and **AI Agent/RAG Frameworks**.
+Welcome to the technical documentation for **BusinessOS**, a multi-tenant business operations platform with an AI employee layer.
 
----
+This documentation describes the code that exists in this repository. It distinguishes implemented functionality from roadmap ideas; a feature appearing in a roadmap or issue is not proof that it is already shipped.
 
-## 🏛 Architecture Overview
+## Start here
 
-BusinessOS follows strict **Clean Architecture** and **Domain-Driven Design (DDD)** principles, separating concerns across distinct solution layers:
+| If you want to… | Read |
+|---|---|
+| Understand the product and what is implemented | [Product Overview](PRODUCT_OVERVIEW.md) |
+| Understand the backend architecture and request flow | [Architecture](Architecture.md) |
+| See the exact technology choices | [Technology Stack](TECHNOLOGY_STACK.md) |
+| Learn how the AI employee runtime works | [Agent Workforce](AGENT_WORKFORCE.md) and [AI Agent](AI-Agent.md) |
+| Run the project locally | [Developer Onboarding](DEVELOPER_ONBOARDING.md) |
+| Configure services and secrets | [Configuration](Configuration.md) |
+| Understand SQL Server persistence and tenant filters | [Database](Database.md) |
+| Deploy the API and supporting services | [Deployment](Deployment.md) |
+| Understand current work versus planned features | [Roadmap and Status](ROADMAP_AND_STATUS.md) |
 
-```mermaid
-graph TD
-    Client[Web / Mobile Client] -->|HTTPS / WSS| API[BusinessOS.API]
-    
-    subgraph API Layer ["API Layer (BusinessOS.API)"]
-        Endpoints[Minimal API Endpoints]
-        Middleware[Middleware Pipeline]
-        Hubs[SignalR Hubs]
-    end
+## System overview
 
-    subgraph Application Layer ["Application Layer (BusinessOS.Application)"]
-        MediatR[MediatR CQRS Pipeline]
-        Commands[Commands & Queries]
-        Behaviors[Pipeline Behaviors (Validation, Logging)]
-        AppInterfaces[Service Interfaces]
-    end
+~~~mermaid
+flowchart TD
+    UI[Angular 19 SPA<br/>BusinessOS_UI repository] --> API[ASP.NET Core 10 API]
+    API --> APP[Application layer]
+    APP --> DOMAIN[Domain layer]
+    APP --> INFRA[Infrastructure layer]
+    INFRA --> SQL[(Microsoft SQL Server)]
+    INFRA --> AI[Agent and AI services]
+    AI --> LLM[OpenAI / configured LLM client]
+    AI --> Q[(Qdrant vector database)]
+    INFRA --> BG[Background services]
+    API <--> HUB[SignalR notifications]
+~~~
 
-    subgraph Domain Layer ["Domain Layer (BusinessOS.Domain)"]
-        Entities[Domain Entities]
-        Enums[Domain Enums]
-        Events[Domain Events]
-        ValueObjects[Value Objects & Rules]
-    end
+## Technology baseline
 
-    subgraph Infrastructure Layer ["Infrastructure Layer (BusinessOS.Infrastructure)"]
-        Services[Service Implementations]
-        AiAgent[AI Agent Framework]
-        VectorStore[Qdrant Vector Store]
-        IdentitySvc[Identity & JWT]
-        Payments[Stripe, JazzCash, EasyPaisa]
-        Tts[Neural Voice / Edge TTS]
-    end
+| Area | Technology |
+|---|---|
+| Backend runtime | .NET 10 / ASP.NET Core |
+| HTTP API | Minimal APIs, versioned business routes under /api/v1 |
+| Architecture | Domain, Application, Infrastructure, API separation |
+| Application patterns | MediatR and FluentValidation where used |
+| Relational database | **Microsoft SQL Server** |
+| ORM/provider | Entity Framework Core 10 / Microsoft.EntityFrameworkCore.SqlServer |
+| Identity | ASP.NET Core Identity and JWT bearer authentication |
+| Authorization | RBAC and server-side permission policies |
+| AI | OpenAI-backed chat and embeddings; configured LLM client routing |
+| Vector search | Qdrant |
+| Realtime | SignalR |
+| Logging | Serilog |
+| Documents | QuestPDF |
+| Supporting infrastructure | Docker Compose for local Qdrant; optional SQL Server container in the deployment runbook |
+| Frontend | Angular 19 in [BusinessOS_UI](https://github.com/aliahsan9/BusinessOS_UI) |
 
-    subgraph Persistence Layer ["Persistence Layer (BusinessOS.Persistence)"]
-        DbContext[ApplicationDbContext]
-        EFConfig[EF Core Entity Configurations]
-        Migrations[PostgreSQL Migrations]
-    end
+## Current backend capabilities
 
-    API --> Application Layer
-    API --> Middleware
-    Endpoints --> MediatR
-    MediatR --> AppInterfaces
-    Infrastructure Layer --> AppInterfaces
-    Persistence Layer --> DbContext
-    DbContext --> Entities
-    Infrastructure Layer --> ExternalAI[OpenAI / LLM Providers]
-    Infrastructure Layer --> Qdrant[Qdrant Vector DB]
-    Persistence Layer --> PostgreSQL[(PostgreSQL Database)]
-```
+- Tenant-aware user identity, membership resolution, and application-level query filters for configured entities.
+- Core business records and workflows for customers, products, inventory, suppliers, orders, purchases, quotations, invoices, payments, expenses, finance, projects, and tasks.
+- Tenant administration, roles/permissions, audit records, subscriptions/billing, reports, notifications, and settings.
+- AI chat and employee profiles, streaming chat, workflow planning/execution, tool allowlists, permission validation, and persisted workflow runs/steps.
+- Risk classification for AI tools and explicit confirmation for mutating actions.
+- Action proposals with separate decision and execution operations for the supported proposal type.
+- RAG/semantic retrieval backed by Qdrant, OpenAI embeddings, and SQL Server-backed vector outbox processing.
+- API versioning, health checks, structured logging, and SignalR notifications.
 
----
+The precise endpoint surface and behavior are defined by the code and API contract, not by this summary. See [API routes](Controllers.md) and [API versioning](API-Versioning.md).
 
-## 📚 Complete Documentation Index
+## AI safety model
 
-| Document | Topic | Description |
-| :--- | :--- | :--- |
-| 🏗 [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md) | **System Architecture** | Clean Architecture layers, design patterns, and systemic principles. |
-| 📁 [Folder-Structure.md](file:///d:/Business_OS/BusinessOS/docs/Folder-Structure.md) | **Folder Directory** | Complete catalog of solution directories, projects, and conventions. |
-| 🔄 [Request-Lifecycle.md](file:///d:/Business_OS/BusinessOS/docs/Request-Lifecycle.md) | **Request Execution** | End-to-end trace from HTTP request through middleware, MediatR, and EF Core. |
-| 🔑 [Authentication.md](file:///d:/Business_OS/BusinessOS/docs/Authentication.md) | **Identity & JWT** | User authentication, token issuance, refresh tokens, and password management. |
-| 🛡 [Authorization.md](file:///d:/Business_OS/BusinessOS/docs/Authorization.md) | **RBAC & Policies** | Role-based and permission-based authorization policies and handlers. |
-| 🔌 [Dependency-Injection.md](file:///d:/Business_OS/BusinessOS/docs/Dependency-Injection.md) | **IoC & Registrations** | Service lifetime management, container setup, and extension methods. |
-| ⚙️ [Middleware.md](file:///d:/Business_OS/BusinessOS/docs/Middleware.md) | **HTTP Pipeline** | Exception handling, tenant resolution, correlation tracking, and logging. |
-| ⚡️ [CQRS.md](file:///d:/Business_OS/BusinessOS/docs/CQRS.md) | **MediatR & CQRS** | Command/Query segregation, validation behaviors, and handler design. |
-| 🤖 [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md) | **AI Agent Framework** | Autonomous AI execution, tool invocation, planning, and persona management. |
-| 🔍 [RAG.md](file:///d:/Business_OS/BusinessOS/docs/RAG.md) | **Retrieval Augmented Gen** | Document ingestion, chunking, embedding generation, context search, and generation. |
-| 📝 [Prompt-Pipeline.md](file:///d:/Business_OS/BusinessOS/docs/Prompt-Pipeline.md) | **Prompt Engineering** | System prompts, dynamic context enrichment, and prompt building pipelines. |
-| 📊 [Vector-Search.md](file:///d:/Business_OS/BusinessOS/docs/Vector-Search.md) | **Qdrant Vector Store** | Vector embeddings, outbox synchronization, similarity search, and projections. |
-| 🗄 [Database.md](file:///d:/Business_OS/BusinessOS/docs/Database.md) | **PostgreSQL & EF Core** | Multi-tenant DbContext, query filters, auditing, soft delete, and migrations. |
-| 🔗 [Entity-Relationships.md](file:///d:/Business_OS/BusinessOS/docs/Entity-Relationships.md) | **Entity Catalog & ERD** | Domain entity definitions, keys, navigational properties, and Mermaid ERDs. |
-| 🛠 [Services.md](file:///d:/Business_OS/BusinessOS/docs/Services.md) | **Service Index** | Detailed documentation of all application & infrastructure services. |
-| 📡 [Controllers.md](file:///d:/Business_OS/BusinessOS/docs/Controllers.md) | **API Endpoints** | Minimal API route catalog, request/response models, and endpoint security. |
-| 🔢 [API-Versioning.md](file:///d:/Business_OS/BusinessOS/docs/API-Versioning.md) | **API Versioning** | URL-segment version 1.0, missing-version behavior, OpenAPI/Scalar, and how to add version 2.0. |
-| 🔀 [API-Flow.md](file:///d:/Business_OS/BusinessOS/docs/API-Flow.md) | **API Flowcharts** | End-to-end sequence diagrams for key API operations. |
-| ⚙️ [Configuration.md](file:///d:/Business_OS/BusinessOS/docs/Configuration.md) | **Settings & Options** | `appsettings.json`, environment variables, and typed options options binding. |
-| 📜 [Logging.md](file:///d:/Business_OS/BusinessOS/docs/Logging.md) | **Serilog & Audit** | Structured logging, correlation context, entity change tracking, and RBAC logs. |
-| ⚠️ [Error-Handling.md](file:///d:/Business_OS/BusinessOS/docs/Error-Handling.md) | **Global Error Pipeline** | Exception handling, `ProblemDetails` responses, and domain error mapping. |
-| 🐳 [Deployment.md](file:///d:/Business_OS/BusinessOS/docs/Deployment.md) | **Docker & Hosting** | Containerization, environment setup, database migrations, and production guides. |
-| 💼 [Workflows.md](file:///d:/Business_OS/BusinessOS/docs/Workflows.md) | **Business Processes** | Invoicing, Billing, Onboarding, AI Chat, and Customer Lifecycle flows. |
+The model does not grant permissions. Tool execution is validated server-side against the authenticated user's permissions and the selected employee's tenant-specific allowlist. Unknown tools fail closed as Critical. Read-only tools and write tools follow different execution paths; mutating actions require explicit confirmation. A proposal decision is not the same as action execution.
 
----
+## Documentation index
 
-## 🛠 Technology Stack
+### Product and developer entry points
+- [Product Overview](PRODUCT_OVERVIEW.md)
+- [Technology Stack](TECHNOLOGY_STACK.md)
+- [Agent Workforce](AGENT_WORKFORCE.md)
+- [Developer Onboarding](DEVELOPER_ONBOARDING.md)
+- [Roadmap and Status](ROADMAP_AND_STATUS.md)
+- [Architecture](Architecture.md)
+- [Folder Structure](Folder-Structure.md)
 
-* **Framework**: .NET 10 Web API
-* **Architecture**: Clean Architecture / CQRS with MediatR
-* **Persistence**: Entity Framework Core 10, PostgreSQL (`Npgsql`)
-* **Vector Storage**: Qdrant Vector Database
-* **AI & LLM**: OpenAI API (`gpt-4o`, `text-embedding-3-small`), Custom Agent Framework
-* **Voice**: Edge Neural TTS (`EdgeNeuralTtsService`)
-* **Realtime**: ASP.NET Core SignalR
-* **Authentication**: ASP.NET Core Identity, JWT Bearer Tokens
-* **Multi-Tenancy**: Header / Subdomain Tenant Resolution with Automatic EF Core Global Filters
-* **Payments**: Stripe, JazzCash, EasyPaisa
-* **Document Generation**: QuestPDF & HTML/CSS rendering
-* **Logging**: Serilog with File, Console, and Audit enrichment
-* **Testing**: xUnit, Moq, FluentAssertions, Integration Test Suite
+### API, identity, and request processing
+- [Controllers and endpoint groups](Controllers.md)
+- [API Versioning](API-Versioning.md)
+- [API Flow Diagrams](API-Flow.md)
+- [Request Lifecycle](Request-Lifecycle.md)
+- [Authentication](Authentication.md)
+- [Google Sign-in and Password Reset](GoogleSignInAndPasswordReset.md)
+- [Authorization](Authorization.md)
+- [Middleware](Middleware.md)
+- [Error Handling](Error-Handling.md)
+- [Logging and Audit](Logging.md)
+- [Dependency Injection](Dependency-Injection.md)
 
----
+### Data and persistence
+- [Database — SQL Server and EF Core](Database.md)
+- [Entity Relationships](Entity-Relationships.md)
+- [Vector Search and Outbox](Vector-Search.md)
 
-## 🚀 Key System Features
+### AI and automation
+- [AI Agent Runtime](AI-Agent.md)
+- [Agent Tenant Activation](AGENT_TENANT_ACTIVATION.md)
+- [Agent Tenant Configuration](AGENT_TENANT_CONFIGURATION.md)
+- [Agent Tool Permissions](AGENT_TOOL_PERMISSIONS.md)
+- [Sales Agent Action Approvals](SALES_AGENT_ACTION_APPROVALS.md)
+- [RAG](RAG.md)
+- [Prompt Pipeline](Prompt-Pipeline.md)
+- [Navla language and voice](Sophia-Language.md)
+- [Core Business Workflows](Workflows.md)
 
-1. **Multi-Tenant Isolation**: Complete database-level isolation via global EF Core query filters on `TenantId`.
-2. **AI Copilot & Autonomous Agents**: Context-aware agent runner capable of tool calling (querying inventory, financial summaries, generating invoices) and multi-turn planning.
-3. **Outbox-Pattern Vector Sync**: Asynchronous, background vector ingestion using `VectorSyncOutboxInterceptor` and `VectorSyncBackgroundService`.
-4. **Multi-Provider Payment Processing**: Native integrations for global (Stripe) and regional Pakistani payment gateways (JazzCash, EasyPaisa).
-5. **Auditing & RBAC**: Automated entity mutation tracking (`EntityAuditLog`), RBAC modification tracking (`RbacAuditLog`), and Tenant administration tracking (`TenantAuditLog`).
+### Operations and billing
+- [Configuration](Configuration.md)
+- [Deployment](Deployment.md)
+- [Backup and Recovery](../deploy/docs/BACKUP_AND_RECOVERY.md)
+- [Billing](Billing.md)
+- [Services](Services.md)
+- [CQRS and MediatR](CQRS.md)
+- [Phase 4 feature notes](PHASE4.md)
+
+## Two-repository layout
+
+- **Backend/API:** [aliahsan9/BusinessOS](https://github.com/aliahsan9/BusinessOS)
+- **Angular frontend:** [aliahsan9/BusinessOS_UI](https://github.com/aliahsan9/BusinessOS_UI)
+
+The frontend calls the backend API. Keep DTOs, API versioning, authentication, permissions, and tenant behavior aligned across both repositories.
+
+## Documentation maintenance rules
+
+1. Inspect the current source before documenting a class, endpoint, option, or behavior.
+2. Mark roadmap items as planned; do not document them as implemented.
+3. Use relative Markdown links so GitHub renders the docs correctly.
+4. Use **Microsoft SQL Server** as the relational database everywhere. Do not reintroduce PostgreSQL/Npgsql examples.
+5. Never include secrets, real connection strings, private customer data, or unverified performance claims.
+6. Update the relevant page and this index in the same pull request when behavior changes.
