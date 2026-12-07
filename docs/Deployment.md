@@ -42,7 +42,7 @@ For the complete Windows workflow, optional SQL Server container, compose profil
 
 **[deploy/README.md — Local Docker and Windows Runbook](../deploy/README.md)**
 
-That runbook is the source of truth for the repository's current containerized workflows. Do not copy an old PostgreSQL compose example; the relational database is SQL Server.
+That runbook is the source of truth for the repository's current containerized workflows. The relational database provider is SQL Server.
 
 ## Production checklist
 
