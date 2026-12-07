@@ -85,5 +85,5 @@ graph TD
 ---
 
 ## Related Documents
-* [Middleware.md](file:///d:/Business_OS/BusinessOS/docs/Middleware.md)
-* [Request-Lifecycle.md](file:///d:/Business_OS/BusinessOS/docs/Request-Lifecycle.md)
+* [Middleware.md](Middleware.md)
+* [Request-Lifecycle.md](Request-Lifecycle.md)
