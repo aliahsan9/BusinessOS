@@ -119,13 +119,11 @@ graph TD
         App --> Domain[Domain Layer]
 
         App --> Infra[Infrastructure Layer]
-        App --> Persistence[Persistence Layer]
-
         Infra --> Agent[AI Agent & Planner]
         Infra --> RAG[RAG & Retrieval Pipeline]
         Infra --> Sync[Vector Synchronization]
 
-        Persistence --> DB[(Microsoft SQL Server)]
+        Infra --> DB[(Microsoft SQL Server)]
         Sync --> VectorDB[(Qdrant)]
     end
 
@@ -270,7 +268,6 @@ The API runs using the configured application URLs.
 
 Open the configured Swagger/OpenAPI endpoint to explore available API operations.
 
-> Note: The commands above assume the project names and migration configuration shown in this repository. Check the actual project structure and Docker Compose configuration before running.
 
 ---
 
