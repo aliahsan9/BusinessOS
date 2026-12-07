@@ -34,7 +34,7 @@ graph TD
     B2 --> Handler[CQRS Feature Handler]
 
     Handler --> Service[Domain / Infrastructure Service]
-    Service --> DB[(PostgreSQL DbContext)]
+    Service --> DB[(Microsoft SQL Server DbContext)]
     DB --> Service
     Service --> Handler
     Handler --> Endpoint
