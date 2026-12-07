@@ -1,0 +1,95 @@
+# Agent Workforce — Runtime and Safety
+
+## Purpose
+
+This document explains the AI employee capabilities currently present in BusinessOS and the boundaries contributors must preserve when extending them.
+
+## Main implementation areas
+
+- BusinessOS.Domain/Entities/AgentProfile.cs: shared system persona or tenant-specific employee override.
+- BusinessOS.Domain/Entities/AgentWorkflowRun.cs: tenant-scoped workflow execution record, including agent key, initiating user, status, progress, summary, and error fields.
+- BusinessOS.Domain/Entities/AgentWorkflowStep.cs: ordered workflow step state.
+- BusinessOS.Infrastructure/AI/Agents/AgentEmployeeService.cs: employee chat service.
+- BusinessOS.Infrastructure/AI/Agents/AgentWorkflowService.cs: workflow persistence and retrieval.
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentRuntimeOrchestrator.cs: runtime coordination across intent parsing, planning, workflows, tool execution, copilot context, memory, and insights.
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentToolExecutor.cs: server-side employee allowlist, user permission, and tool execution checks.
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentToolRiskClassifier.cs: risk classification and approval guard.
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentActionLogger.cs: action/observability logging.
+- BusinessOS.API/Endpoints/AgentEndpoints.cs: HTTP surface for employee chat, configuration, activation, permissions, proposals, workflows, and voice-related operations.
+
+## Employee profiles and tenant overrides
+
+System profiles define the default employee catalog. Tenant-specific changes create or update a profile override for the current tenant. The configuration endpoint exposes a constrained set of editable profile fields; protected persona/system prompt metadata and tool permissions are handled through separate server-controlled operations.
+
+Relevant endpoints (business API prefix /api/v1):
+
+- GET /agents/employees
+- PUT /agents/employees/{agentKey}/activation
+- PUT /agents/employees/{agentKey}/configuration
+- GET /agents/employees/{agentKey}/permissions
+- PUT /agents/employees/{agentKey}/permissions
+
+All routes are under the authenticated agent endpoint group. Tenant Owner/Admin restrictions apply to employee management operations.
+
+## Chat and workflow execution
+
+- POST /agents/chat handles a chat request.
+- POST /agents/chat/stream streams agent progress and response chunks.
+- GET /agents/workflows lists the current tenant's workflow runs.
+- GET /agents/workflows/{workflowId} retrieves a workflow within the current tenant.
+
+The runtime combines persona resolution, intent parsing, planning, context assembly, memory, a model tool loop, and the registered tool executor. Workflow runs and steps are persisted to SQL Server through EF Core.
+
+A persisted workflow run is not by itself proof of a durable scheduler, crash-safe resume, or exactly-once execution. Those guarantees require separate implementation and tests.
+
+## Tool authorization and risk
+
+Tool execution requires both:
+1. The authenticated user's BusinessOS permission for the tool.
+2. The selected employee's effective tenant profile to allow the tool.
+
+The server enforces these checks in the execution path, including retry paths. A model-generated tool call cannot select a different tenant or bypass the selected employee's allowlist.
+
+The risk classifier groups tools into read-only, low, high, and critical categories. Unknown/unclassified tools default to Critical. The current guard requires explicit confirmation for every non-read-only tool. Do not weaken this default by relying on prompt wording.
+
+## Action proposal lifecycle
+
+The Sales Agent action proposal flow currently supports the SendCustomerFollowUp proposal type.
+
+- POST /agents/actions/proposals creates a pending proposal.
+- GET /agents/actions/proposals lists the current tenant's proposals.
+- GET /agents/actions/proposals/{proposalId} retrieves a tenant-owned proposal.
+- POST /agents/actions/proposals/{proposalId}/decision records approval or rejection.
+- POST /agents/actions/proposals/{proposalId}/execute performs the separate execution step after the required checks.
+
+Approval is consent to proceed; it is not execution. The execute endpoint revalidates tenant capability and proposal state before performing the supported operation. Do not generalize this one supported action into a claim that all outbound channels or all agent writes are available.
+
+## Existing AI employee management behavior
+
+Tenant admins can:
+- activate/deactivate an employee (with protection for the current default employee);
+- customize display name, role title, specialty, and default language;
+- set a constrained allowed-tool list;
+- inspect agent audit history.
+
+Supported language codes for employee defaults include en, ur, ur-Latn, and ar. Conversation-level language selection and voice preferences have their own behavior; see [Navla language and voice](Sophia-Language.md).
+
+## Contributor rules
+
+- Keep tenant identity derived from authenticated server context.
+- Enforce user permissions and employee allowlists in backend code.
+- Classify every new tool; unknown tools must remain fail-closed.
+- Treat writes as explicit proposals/confirmed operations.
+- Make tool operations idempotent where retries are possible.
+- Record useful workflow/action outcomes without logging secrets or private prompt contents.
+- Add tests for tenant isolation, denied tools, user-permission failures, retry paths, and approval/execution transitions.
+- Document exactly which action types and connectors are implemented versus planned.
+
+## Related docs
+
+- [AI Agent](AI-Agent.md)
+- [Agent Tool Permissions](AGENT_TOOL_PERMISSIONS.md)
+- [Agent Tenant Activation](AGENT_TENANT_ACTIVATION.md)
+- [Agent Tenant Configuration](AGENT_TENANT_CONFIGURATION.md)
+- [Sales Agent Approvals](SALES_AGENT_ACTION_APPROVALS.md)
+- [RAG](RAG.md)
