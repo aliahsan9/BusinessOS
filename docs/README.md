@@ -132,6 +132,6 @@ The frontend calls the backend API. Keep DTOs, API versioning, authentication, p
 1. Inspect the current source before documenting a class, endpoint, option, or behavior.
 2. Mark roadmap items as planned; do not document them as implemented.
 3. Use relative Markdown links so GitHub renders the docs correctly.
-4. Use **Microsoft SQL Server** as the relational database everywhere. Do not reintroduce PostgreSQL/Npgsql examples.
+4. Use **Microsoft SQL Server** as the relational database in every setup guide and code example.
 5. Never include secrets, real connection strings, private customer data, or unverified performance claims.
 6. Update the relevant page and this index in the same pull request when behavior changes.
