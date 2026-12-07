@@ -181,5 +181,5 @@ Configured in `appsettings.json`:
 ---
 
 ## Related Documents
-* [RAG.md](file:///d:/Business_OS/BusinessOS/docs/RAG.md)
-* [Database.md](file:///d:/Business_OS/BusinessOS/docs/Database.md)
+* [RAG.md](RAG.md)
+* [Database.md](Database.md)
