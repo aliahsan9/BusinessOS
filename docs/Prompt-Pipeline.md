@@ -130,5 +130,5 @@ No external settings required; prompt rules are maintained in code to ensure sys
 ---
 
 ## Related Documents
-* [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md)
-* [RAG.md](file:///d:/Business_OS/BusinessOS/docs/RAG.md)
+* [AI-Agent.md](AI-Agent.md)
+* [RAG.md](RAG.md)
