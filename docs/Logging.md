@@ -29,7 +29,7 @@ graph TD
     subgraph Sinks ["Log Destinations"]
         E1 --> ConsoleSink[Serilog.Sinks.Console]
         E2 --> FileSink[Rolling File Sink: Logs/log-.txt]
-        E3 --> AuditDb[(PostgreSQL Audit Log Tables)]
+        E3 --> AuditDb[(Microsoft SQL Server Audit Log Tables)]
     end
 ```
 
