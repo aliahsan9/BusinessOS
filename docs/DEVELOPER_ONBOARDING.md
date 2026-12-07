@@ -27,7 +27,7 @@ cd BusinessOS
 
 ## 2. Prepare SQL Server
 
-BusinessOS uses **Microsoft SQL Server**, not PostgreSQL.
+BusinessOS uses **Microsoft SQL Server** for relational persistence.
 
 The default local configuration in BusinessOS.API/appsettings.json targets:
 
@@ -114,7 +114,7 @@ Some tests use EF Core InMemory for isolated application behavior. Provider-spec
 | Symptom | Checks |
 |---|---|
 | SQL connection refused | Verify SQL Server service/instance name, TCP settings, database availability, and connection string. |
-| Login failed for SQL Server | Check Windows identity or SQL login permissions; do not switch to PostgreSQL. |
+| Login failed for SQL Server | Check Windows identity or SQL login permissions and verify the configured SQL Server instance. |
 | Qdrant unavailable | Run docker compose ps and verify localhost:6333 and localhost:6334. |
 | Missing JWT configuration | Set Jwt:Key using User Secrets or environment variables. |
 | AI replies unavailable | Check Ai:OpenAiApiKey and configured provider/model options. |
