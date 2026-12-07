@@ -2,7 +2,7 @@
 
 ## Source of truth
 
-**BusinessOS uses Microsoft SQL Server as its relational database. PostgreSQL and Npgsql are not the application's database provider.**
+**BusinessOS uses Microsoft SQL Server as its relational database and Entity Framework Core SQL Server provider.**
 
 The active EF Core context is BusinessOS.Infrastructure.Data.BusinessOSDbContext. It extends ASP.NET Core Identity's IdentityDbContext<ApplicationUser, ApplicationRole, string> and implements IApplicationDbContext.
 
