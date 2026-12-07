@@ -1,185 +1,104 @@
-# Database Architecture Guide: BusinessOS Backend
+# Database Architecture — Microsoft SQL Server
 
-## Purpose
-This document provides a comprehensive analysis of the Database Architecture in BusinessOS, explaining Entity Framework Core 10, PostgreSQL (`Npgsql`), DbContext configuration, Multi-Tenant global query filters, Soft Delete interceptors, Automated Auditing, and Migration management.
+## Source of truth
 
----
+**BusinessOS uses Microsoft SQL Server as its relational database. PostgreSQL and Npgsql are not the application's database provider.**
+
+The active EF Core context is BusinessOS.Infrastructure.Data.BusinessOSDbContext. It extends ASP.NET Core Identity's IdentityDbContext<ApplicationUser, ApplicationRole, string> and implements IApplicationDbContext.
+
+The runtime provider is configured with UseSqlServer(connectionString) in BusinessOS.Infrastructure/DependencyInjection.cs. The design-time factory in BusinessOS.Infrastructure/BusinessOSDbContextFactory.cs also uses UseSqlServer. The provider package is Microsoft.EntityFrameworkCore.SqlServer.
 
 ## Responsibilities
-* Persist domain entities in PostgreSQL using Entity Framework Core 10.
-* Enforce strict database multi-tenancy isolation via EF Core Global Query Filters (`TenantId`).
-* Intercept `SaveChangesAsync()` to automatically populate audit timestamps (`CreatedUtc`, `UpdatedUtc`) and tenant IDs.
-* Support soft deletion (`ISoftDelete`) to prevent physical data loss while filtering deleted records automatically.
-* Manage index optimizations, foreign keys, cascade delete behavior, and schema migrations.
 
----
+- Persist business, identity, tenant, agent, audit, billing, and vector-outbox records in SQL Server.
+- Apply tenant and soft-delete query filters to configured entities.
+- Populate tenant and audit metadata during SaveChanges.
+- Enforce relational constraints, indexes, concurrency behavior, and EF Core migrations.
+- Store vector synchronization outbox records transactionally with supported entity changes.
 
-## How It Works
-`BusinessOSDbContext` extends ASP.NET Core `IdentityDbContext<ApplicationUser, ApplicationRole, string>` and implements `IApplicationDbContext`.
+## Runtime data path
 
-```mermaid
-graph TD
-    App[Application Handlers] --> DbContext[BusinessOSDbContext]
-    DbContext --> Tracker[EF Core ChangeTracker]
-    
-    subgraph SaveChanges Interception ["SaveChangesAsync Interception"]
-        Tracker --> TenantInjector[Auto-Assign TenantId]
-        Tracker --> AuditStamp[Auto-Assign CreatedUtc / UpdatedUtc]
-        Tracker --> SoftDeleteInterceptor[Convert Hard Delete to Soft Delete: IsDeleted = true]
-    end
+~~~mermaid
+flowchart TD
+    UseCase[API endpoint / application use case] --> Db[BusinessOSDbContext]
+    Db --> Track[EF Core ChangeTracker]
+    Track --> Rules[Assign tenant and audit fields]
+    Rules --> Interceptors[VectorSyncOutboxInterceptor / SlowQueryInterceptor]
+    Interceptors --> Tx[(SQL Server transaction)]
+    Tx --> Rows[Business and identity rows]
+    Tx --> Outbox[VectorSyncOutboxMessages]
+    Outbox --> Worker[VectorSyncBackgroundService]
+    Worker --> Qdrant[(Qdrant)]
+~~~
 
-    subgraph Query Execution ["Query Execution Pipeline"]
-        DbContext --> GlobalFilter[Global Query Filters]
-        GlobalFilter --> FilterTenant[TenantId == _tenantId]
-        GlobalFilter --> FilterDelete[IsDeleted == false]
-        FilterTenant --> Npgsql[Npgsql PostgreSQL Provider]
-        FilterDelete --> Npgsql
-    end
+## Connection string
 
-    Npgsql --> PostgreSQL[(PostgreSQL Database)]
-```
+The repository's development configuration currently targets a local SQL Server Express instance:
 
----
+~~~text
+Server=localhost\SQLEXPRESS;Database=BusinessOS;Integrated Security=True;TrustServerCertificate=True;Encrypt=False;Connect Timeout=60
+~~~
 
-## Execution Flow
+Use a connection string appropriate for your environment. Windows Integrated Security is suitable for a local Windows SQL Server instance; it is not suitable for a Linux container unless the required authentication setup is explicitly configured. For containers or hosted environments, use a dedicated SQL login or supported managed identity and store credentials in environment variables or a secret manager.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Handler as CQRS Command Handler
-    participant Db as BusinessOSDbContext
-    participant CT as ChangeTracker
-    participant PG as PostgreSQL Database
+Environment variable override:
 
-    Handler->>Db: Add(new Customer { Name = "Acme" })
-    Handler->>Db: SaveChangesAsync()
-    Db->>CT: Inspect Added & Modified Entries
-    CT->>CT: Set TenantId = ITenantProvider.TenantId
-    CT->>CT: Set CreatedUtc = UtcNow, UpdatedUtc = UtcNow
-    Db->>PG: INSERT INTO "Customers" ("Id", "TenantId", "Name", "CreatedUtc") VALUES (...)
-    PG-->>Db: Transaction Succeeded
-    Db-->>Handler: Return Saved Entity
-```
+~~~powershell
+$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=BusinessOS;User Id=businessos_app;Password=<secret>;Encrypt=True;TrustServerCertificate=False"
+~~~
 
----
+Never commit real credentials or production connection strings.
 
-## Global Query Filters
+## Tenant isolation
 
-`BusinessOSDbContext.OnModelCreating()` applies global query filters automatically to every entity possessing `TenantId` or `IsDeleted` properties:
+The API resolves the authenticated user's tenant membership before database work. The optional X-Tenant-ID header is checked against the tenant associated with the authenticated user; a mismatched header is rejected. The resolved tenant is placed in the scoped tenant provider.
 
-```csharp
-// Multi-tenancy filter
-builder.Entity<Customer>().HasQueryFilter(e => e.TenantId == _tenantId);
+BusinessOSDbContext applies explicit EF Core global query filters to configured tenant-owned entities. Many filters combine TenantId == _tenantId with !IsDeleted. SaveChanges logic also:
+- assigns the resolved tenant ID to newly added tenant-owned entities;
+- prevents a normal update from changing an entity's tenant ID;
+- applies audit metadata;
+- runs quota-related save coordination.
 
-// Soft delete filter
-builder.Entity<Invoice>().HasQueryFilter(e => !e.IsDeleted);
-```
+**Important:** Global query filters are an application-level safeguard, not proof of SQL Server Row-Level Security. Every new tenant-owned entity/query must be reviewed for correct tenant filtering and tested for cross-tenant access. Privileged IgnoreQueryFilters calls must add explicit tenant constraints and require a legitimate privileged use case.
 
-### Bypassing Global Filters
-For super-admin system cross-tenant queries, global filters are explicitly bypassed using `.IgnoreQueryFilters()`:
-```csharp
-var allTenantsInvoices = await _dbContext.Invoices
-    .IgnoreQueryFilters()
-    .Where(x => x.Status == InvoiceStatus.Overdue)
-    .ToListAsync();
-```
+## Soft deletion and auditing
 
----
+Where an entity implements the soft-delete contract, the application filters deleted rows from ordinary queries and tracks deletion metadata. Audit entities include tenant, entity, RBAC, and other operational records. Consult the actual entity configuration and SaveChanges implementation before assuming every table uses identical audit fields.
 
-## Entity Base Classes
+## Vector outbox consistency
 
-### 1. `BaseEntity`
-```csharp
-public abstract class BaseEntity
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-}
-```
+The VectorSyncOutboxInterceptor detects configured entity changes and enqueues VectorSyncOutboxMessage records during the EF Core save pipeline. The outbox row is stored in the same SQL Server transaction as the corresponding relational change. VectorSyncBackgroundService later loads the tenant-scoped source record, projects searchable text, requests an embedding, and upserts/deletes the matching Qdrant point.
 
-### 2. `AuditableEntity`
-```csharp
-public abstract class AuditableEntity : BaseEntity, ISoftDelete
-{
-    public Guid TenantId { get; set; }
-    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
-    public string? CreatedBy { get; set; }
-    public DateTime? UpdatedUtc { get; set; }
-    public string? UpdatedBy { get; set; }
-    public bool IsDeleted { get; set; }
-    public DateTime? DeletedUtc { get; set; }
-}
-```
+SQL Server remains the source of truth. Qdrant is a derived semantic index and must not be used as the authority for financial amounts, current inventory, permissions, or transactional state.
 
----
+## Migrations
 
-## Key DbSets Catalog (49 Entity Sets)
-* **Core Business**: `Tenants`, `Customers`, `Suppliers`, `Products`, `Categories`, `Inventories`, `StockTransactions`.
-* **Sales & Finance**: `Orders`, `OrderItems`, `Invoices`, `Payments`, `Quotations`, `Expenses`, `BillingInvoices`.
-* **AI & Agent**: `AIConversations`, `AiDocument`, `AiDocumentChunk`, `AgentProfile`, `AgentWorkflowRun`.
-* **System & Vector**: `VectorSyncOutboxMessages`, `EntityAuditLogs`, `RbacAuditLogs`, `TenantAuditLogs`.
+Migrations are maintained with the Infrastructure project and the SQL Server EF Core provider.
 
----
+~~~powershell
+dotnet ef migrations list --project BusinessOS.Infrastructure --startup-project BusinessOS.API
+dotnet ef database update --project BusinessOS.Infrastructure --startup-project BusinessOS.API
+~~~
 
-## Dependencies
-* **Npgsql.EntityFrameworkCore.PostgreSQL**: EF Core PostgreSQL database provider.
-* **Microsoft.AspNetCore.Identity.EntityFrameworkCore**: Identity tables integration.
+Review generated SQL and migration diffs before applying to a shared or production database. Back up production before schema changes and use the deployment runbook.
 
----
+## Testing
 
-## Used By
-* `BusinessOS.Infrastructure` repositories and application services.
-* CQRS feature handlers inside `BusinessOS.Application`.
+The solution includes SQL Server-specific tenant constraint tests and InMemory-based tests for selected logic. EF Core InMemory tests do not prove SQL Server behavior. Provider-sensitive features—transactions, constraints, indexes, SQL translation, migrations, and concurrency—must be covered by SQL Server integration tests.
 
----
+## Key implementation files
 
-## Calls To
-* `Npgsql` driver.
-* PostgreSQL database instance.
+- BusinessOS.Infrastructure/Data/BusinessOSDbContext.cs
+- BusinessOS.Infrastructure/DependencyInjection.cs
+- BusinessOS.Infrastructure/BusinessOSDbContextFactory.cs
+- BusinessOS.Infrastructure/Migrations/
+- BusinessOS.Infrastructure/VectorSearch/VectorSyncOutboxInterceptor.cs
+- BusinessOS.Infrastructure/VectorSearch/VectorSyncBackgroundService.cs
+- BusinessOS.API/Middleware/TenantMiddleware.cs
 
----
+## Related documents
 
-## Important Classes
-* `BusinessOSDbContext`: Main EF Core DbContext class.
-* `BusinessOSDbContextFactory`: Design-time DbContext factory for `dotnet ef migrations`.
-* `AuditableEntity`: Base class with audit & tenant fields.
-
----
-
-## Important Interfaces
-* `IApplicationDbContext`: Abstraction interface used in `BusinessOS.Application`.
-* `ITenantProvider`: Provides tenant ID resolution during DbContext construction.
-* `ISoftDelete`: Soft deletion flag contract.
-
----
-
-## Important Methods
-* `SaveChangesAsync()`: Intercepts entity modifications before SQL execution.
-* `ApplyTenantAndAuditRules()`: Populates tenant and timestamp values.
-
----
-
-## Configuration
-Database connection string configured in `appsettings.json`:
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Database=BusinessOSDb;Username=postgres;Password=postgres"
-  }
-}
-```
-
----
-
-## Common Pitfalls
-* **Raw SQL Bypassing Tenant Filters**: Executing `FromSqlRaw()` raw SQL bypasses global query filters. Developers must manually append `WHERE "TenantId" = @tenantId`.
-
----
-
-## Future Improvements
-* Add Read-Replica connection strings for separating read-only queries from write commands.
-
----
-
-## Related Documents
-* [Entity-Relationships.md](file:///d:/Business_OS/BusinessOS/docs/Entity-Relationships.md)
-* [Vector-Search.md](file:///d:/Business_OS/BusinessOS/docs/Vector-Search.md)
+- [Configuration](Configuration.md)
+- [Deployment](Deployment.md)
+- [Entity Relationships](Entity-Relationships.md)
+- [Backup and Recovery](../deploy/docs/BACKUP_AND_RECOVERY.md)
