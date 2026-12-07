@@ -168,5 +168,5 @@ services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>
 ---
 
 ## Related Documents
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
-* [Folder-Structure.md](file:///d:/Business_OS/BusinessOS/docs/Folder-Structure.md)
+* [Architecture.md](Architecture.md)
+* [Folder-Structure.md](Folder-Structure.md)
