@@ -110,5 +110,5 @@ All endpoints require `Authorization: Bearer <JWT>` header unless marked with `.
 ---
 
 ## Related Documents
-* [API-Flow.md](file:///d:/Business_OS/BusinessOS/docs/API-Flow.md)
-* [Authorization.md](file:///d:/Business_OS/BusinessOS/docs/Authorization.md)
+* [API-Flow.md](API-Flow.md)
+* [Authorization.md](Authorization.md)
