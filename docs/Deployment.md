@@ -1,107 +1,69 @@
-# Deployment & DevOps Guide: BusinessOS Backend
+# Deployment Guide
 
-## Purpose
-This document provides a complete production deployment guide for BusinessOS, covering Docker containerization (`docker-compose.yml`), environment setup, database migrations execution, health check endpoints, and cloud hosting recommendations.
+This page describes the supported deployment shape and points to the detailed, environment-specific runbook. BusinessOS uses **Microsoft SQL Server** for relational persistence and Qdrant for vector search.
 
----
+## Components
 
-## Responsibilities
-* Provide containerized multi-container orchestration for local development and staging environments.
-* Guide execution of Entity Framework Core database migrations (`dotnet ef database update`).
-* Expose system health checks (`/health`) covering PostgreSQL connectivity and Qdrant vector database health (`QdrantHealthCheck`).
+| Component | Role | Deployment note |
+|---|---|---|
+| BusinessOS API | ASP.NET Core 10 Minimal API | Runs as the backend service. |
+| Angular UI | Angular 19 SPA | Maintained in [BusinessOS_UI](https://github.com/aliahsan9/BusinessOS_UI), deployed separately from this backend repository. |
+| Microsoft SQL Server | System-of-record relational database | Existing local Windows development configuration targets localhost\SQLEXPRESS; container/hosted environments need their own SQL Server connection string. |
+| Qdrant | Vector storage and semantic search | Local root compose publishes REST 6333 and gRPC 6334. |
+| OpenAI / configured LLM client | Chat and embeddings | Optional credentials are supplied through environment configuration. |
 
----
+## Important: root Docker Compose file
 
-## Architecture Overview
+The root docker-compose.yml starts **Qdrant only**. It does not start SQL Server or the API. This is intentional for the local workflow where the API and Angular run on Windows and connect to an existing SQL Server instance.
 
-```mermaid
-graph TD
-    Client[Web / Mobile Clients] --> Ingress[Nginx / Reverse Proxy / Cloud Load Balancer]
-    
-    subgraph Docker Stack ["Docker Compose Stack"]
-        Ingress --> WebAPI[BusinessOS.API Container (.NET 10 App)]
-        WebAPI --> Postgres[(PostgreSQL Container :5432)]
-        WebAPI --> Qdrant[(Qdrant Vector DB Container :6334)]
-    end
-```
+Start Qdrant:
 
----
+~~~powershell
+docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml ps
+~~~
 
-## Docker Compose Manifest (`docker-compose.yml`)
+Ensure your SQL Server instance is running and that ConnectionStrings:DefaultConnection points to it.
 
-```yaml
-version: '3.8'
+## Run the API locally
 
-services:
-  businessos-db:
-    image: postgres:16-alpine
-    container_name: businessos-postgres
-    environment:
-      POSTGRES_DB: BusinessOSDb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: SecretPassword123!
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-  businessos-qdrant:
-    image: qdrant/qdrant:v1.9.0
-    container_name: businessos-qdrant
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant_data:/qdrant/storage
-
-volumes:
-  postgres_data:
-  qdrant_data:
-```
-
----
-
-## Deployment Steps
-
-### 1. Database Migrations Execution
-```bash
-# Apply pending migrations using EF Core CLI
+~~~powershell
+dotnet restore BusinessOS.slnx
+dotnet build BusinessOS.slnx
 dotnet ef database update --project BusinessOS.Infrastructure --startup-project BusinessOS.API
-```
+dotnet run --project BusinessOS.API
+~~~
 
-### 2. Launch Local Environment via Docker Compose
-```bash
-docker-compose up -d
-```
+Use User Secrets or environment variables for Jwt:Key, AI credentials, and any provider secrets. Never commit secrets.
 
-### 3. Build & Run API Server
-```bash
-dotnet run --project BusinessOS.API --configuration Release
-```
+## Full local/container deployment
 
----
+For the complete Windows workflow, optional SQL Server container, compose profiles, staging-like setup, ports, environment files, and operational scripts, follow the maintained runbook:
 
-## System Health Checks (`/health`)
-BusinessOS exposes ASP.NET Core Health Checks at `/health`. It validates:
-* **PostgreSQL Connection**: Tests SQL query responsiveness.
-* **Qdrant Vector Store**: Executes gRPC ping via `QdrantHealthCheck`.
+**[deploy/README.md — Local Docker and Windows Runbook](../deploy/README.md)**
 
----
+That runbook is the source of truth for the repository's current containerized workflows. Do not copy an old PostgreSQL compose example; the relational database is SQL Server.
 
-## Environment Variables Matrix for Production
+## Production checklist
 
-```bash
-ASPNETCORE_ENVIRONMENT=Production
-ConnectionStrings__DefaultConnection="Host=prod-postgres;Database=BusinessOSDb;Username=app;Password=COMPLEX_PASSWORD"
-Jwt__Key="COMPLEX_PRODUCTION_JWT_SECRET_KEY_MIN_256_BITS"
-Jwt__Issuer="https://api.businessos.com"
-Jwt__Audience="https://app.businessos.com"
-Ai__OpenAiApiKey="sk-proj-YOUR_PRODUCTION_OPENAI_KEY"
-Qdrant__Host="prod-qdrant.internal"
-```
+- Provision a supported Microsoft SQL Server instance and a dedicated least-privilege application login or managed identity.
+- Use TLS and certificate validation for SQL Server connections.
+- Store connection strings, JWT keys, OpenAI credentials, SMTP credentials, and payment-provider secrets in a secret manager.
+- Configure Qdrant persistence, authentication, backups, network restrictions, and capacity.
+- Apply reviewed EF Core migrations as a controlled deployment step.
+- Deploy the API and Angular UI separately and configure the correct frontend origin/CORS/return URLs.
+- Configure trusted reverse proxies in ForwardedHeaders:KnownProxies.
+- Configure HTTPS, rate limits, health checks, structured logs, and alerting.
+- Back up SQL Server and test restore procedures before relying on stated RPO/RTO targets.
+- Verify tenant isolation and permission checks using production-like integration tests.
 
----
+## Health and troubleshooting
 
-## Related Documents
-* [Configuration.md](file:///d:/Business_OS/BusinessOS/docs/Configuration.md)
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
+The API registers health checks for the relational database and Qdrant. Consult the current API route map for the exact health URLs. Check API logs, SQL Server connectivity, Qdrant reachability, and environment configuration independently.
+
+## Related documents
+
+- [Database](Database.md)
+- [Configuration](Configuration.md)
+- [API Versioning](API-Versioning.md)
+- [Backup and Recovery](../deploy/docs/BACKUP_AND_RECOVERY.md)
