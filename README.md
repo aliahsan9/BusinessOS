@@ -6,7 +6,7 @@ BusinessOS is an AI-powered, multi-tenant business management platform designed 
 
 From customer relationships and inventory to sales, procurement, invoicing, and financial analytics, BusinessOS brings essential business operations together. Its AI-powered assistant combines tool execution and Retrieval-Augmented Generation (RAG) to help users interact with business information more naturally.
 
-Built with **ASP.NET Core, .NET 10, Angular, Microsoft SQL Server, Qdrant, and OpenAI**, BusinessOS explores how modern enterprise architecture and AI agent capabilities can work together in a practical business application.
+Built with **ASP.NET Core, .NET 10, Angular 19, Microsoft SQL Server, Qdrant, and OpenAI**, BusinessOS explores how modern enterprise architecture and AI agent capabilities can work together in a practical business application. The solution is maintained in two repositories: this repository contains the backend/API and supporting services, while the separate Angular repository contains the web frontend.
 
 ---
 
@@ -318,3 +318,19 @@ Feel free to connect.
 ## License
 
 See the repository's [LICENSE.txt](LICENSE.txt) for licensing information.
+
+
+---
+
+## Frontend Repository
+
+BusinessOS uses a separate Angular application for its web interface. The frontend repository contains the user-facing workspace, public pages, authentication flows, business modules, Navla assistant UI, shared components, and frontend tests.
+
+- **Frontend:** [BusinessOS_UI — Angular Web Application](https://github.com/aliahsan9/BusinessOS_UI)
+- **Backend/API:** [BusinessOS — ASP.NET Core Backend](https://github.com/aliahsan9/BusinessOS)
+
+The two repositories are designed to work together: the Angular application communicates with the BusinessOS API for authenticated business operations, tenant-scoped data, and real-time notifications.
+
+To explore, run, or contribute to the frontend, visit the **BusinessOS_UI** repository:
+
+**https://github.com/aliahsan9/BusinessOS_UI**
