@@ -21,7 +21,7 @@ BusinessOS/
 ├── BusinessOS.slnx               # Visual Studio solution file (.NET 10 solution XML)
 ├── Directory.Build.props         # Centralized MSBuild properties
 ├── Directory.Packages.props      # Centralized NuGet Package Management (CPM)
-├── docker-compose.yml            # Local development orchestration (PostgreSQL, Qdrant)
+├── docker-compose.yml            # Local development orchestration (Microsoft SQL Server, Qdrant)
 │
 ├── BusinessOS.Domain/            # Domain Entities, Enums, Interfaces, Value Objects
 │   ├── Common/                   # Base entity abstractions (BaseEntity, AuditableEntity)
@@ -39,7 +39,7 @@ BusinessOS/
 │   ├── Data/                     # Initializers & Seed Data generators
 │   ├── Diagnostics/              # Health Checks & Telemetry
 │   ├── Identity/                 # ApplicationUser & ApplicationRole Identity models
-│   ├── Migrations/               # EF Core PostgreSQL database migrations
+│   ├── Migrations/               # EF Core Microsoft SQL Server database migrations
 │   ├── MultiTenancy/             # Tenant context resolution & headers parser
 │   ├── Payments/                 # Payment Provider Integrations (Stripe, JazzCash, EasyPaisa)
 │   ├── Repositories/             # Generic Repository pattern implementations
