@@ -14,7 +14,7 @@ sequenceDiagram
     participant API as InvoiceEndpoints
     participant Med as MediatR Pipeline
     participant Hand as CreateInvoiceCommandHandler
-    participant DB as BusinessOSDbContext (PostgreSQL)
+    participant DB as BusinessOSDbContext (Microsoft SQL Server)
     participant Interceptor as VectorSyncOutboxInterceptor
     participant Worker as VectorSyncBackgroundService
     participant Qdrant as QdrantVectorStore
