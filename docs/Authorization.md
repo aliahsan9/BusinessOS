@@ -124,5 +124,5 @@ builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler
 ---
 
 ## Related Documents
-* [Authentication.md](file:///d:/Business_OS/BusinessOS/docs/Authentication.md)
-* [Middleware.md](file:///d:/Business_OS/BusinessOS/docs/Middleware.md)
+* [Authentication.md](Authentication.md)
+* [Middleware.md](Middleware.md)
