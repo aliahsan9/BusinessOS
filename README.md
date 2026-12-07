@@ -227,7 +227,7 @@ cd BusinessOS
 
 ### 2. Start the local dependencies
 
-The root docker-compose.yml starts **Qdrant only**. It does not start SQL Server or the API. The default development connection string targets an existing SQL Server Express instance at localhost\\SQLEXPRESS. Make sure that SQL Server instance is running, or override the connection string for your own SQL Server environment.
+The root docker-compose.yml starts **Qdrant only**. It does not start SQL Server or the API. The default development connection string targets an existing SQL Server Express instance at localhost\SQLEXPRESS. Make sure that SQL Server instance is running, or override the connection string for your own SQL Server environment.
 
 ```bash
 docker compose -f docker-compose.yml up -d
