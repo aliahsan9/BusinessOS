@@ -92,6 +92,6 @@ graph TD
 ---
 
 ## Related Documents
-* [Architecture.md](file:///d:/Business_OS/BusinessOS/docs/Architecture.md)
-* [AI-Agent.md](file:///d:/Business_OS/BusinessOS/docs/AI-Agent.md)
-* [Controllers.md](file:///d:/Business_OS/BusinessOS/docs/Controllers.md)
+* [Architecture.md](Architecture.md)
+* [AI-Agent.md](AI-Agent.md)
+* [Controllers.md](Controllers.md)
