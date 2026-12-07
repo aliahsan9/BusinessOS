@@ -1,149 +1,81 @@
-# Dependency Injection Guide: BusinessOS Backend
+# Dependency Injection and Service Registration
 
-## Purpose
-This document provides a complete guide to IoC (Inversion of Control) and Dependency Injection (DI) in BusinessOS, explaining service lifetimes, assembly scanning, extensions methods, and layer registration.
+## Overview
 
----
+BusinessOS uses the built-in ASP.NET Core dependency injection container. Registration is organized around the Application and Infrastructure extension methods, followed by API-host registrations in Program.cs.
 
-## Responsibilities
-* Manage component creation and lifecycle management across `Transient`, `Scoped`, and `Singleton` scopes.
-* Register application handlers, MediatR pipeline behaviors, and FluentValidation rules dynamically via assembly scanning.
-* Decouple domain and application interfaces from concrete infrastructure implementations.
+## Registration path
 
----
+The API host currently registers:
 
-## How It Works
-BusinessOS configures DI through modular extension methods attached to `IServiceCollection`:
+1. builder.Services.AddApplication() from BusinessOS.Application.
+2. builder.Services.AddInfrastructure(builder.Configuration) from BusinessOS.Infrastructure.
+3. Additional API-specific services in BusinessOS.API/Program.cs, including middleware-related dependencies, rate limiting, SignalR, authentication/authorization, health checks, and API versioning.
 
-1. `builder.Services.AddApplication()` (`BusinessOS.Application/DependencyInjection.cs`)
-2. `builder.Services.AddInfrastructure(builder.Configuration)` (`BusinessOS.Infrastructure/DependencyInjection.cs`)
-3. `builder.Services.AddPersistence(builder.Configuration)` (`BusinessOS.Persistence`)
-4. Direct API registrations in `BusinessOS.API/Program.cs`.
+The active BusinessOSDbContext, SQL Server provider, Identity stores, Qdrant client, AI services, and background workers are registered by AddInfrastructure. Do not document AddPersistence as the active runtime registration path: the API project references Application and Infrastructure, and the DbContext registration currently lives in Infrastructure.
 
-```mermaid
-graph TD
-    Program[Program.cs] --> AddApp[AddApplication]
-    Program --> AddInfra[AddInfrastructure]
-    Program --> AddPersist[AddPersistence]
+## Registration overview
 
-    subgraph Application ["AddApplication()"]
-        MediatR[AddMediatR Assembly Scan]
-        Validators[AddValidatorsFromAssembly]
-        AppServices[Order/Invoice Generators, Inventory, Analytics]
-        Behaviors[LoggingBehavior & ValidationBehavior]
-    end
+~~~mermaid
+flowchart TD
+    Program[BusinessOS.API Program.cs] --> App[AddApplication]
+    Program --> Infra[AddInfrastructure]
+    Program --> Api[API host registrations]
+    App --> Med[ MediatR handlers and pipeline behaviors ]
+    App --> Validation[FluentValidation validators]
+    Infra --> Db[BusinessOSDbContext with UseSqlServer]
+    Infra --> Identity[ASP.NET Core Identity and JWT services]
+    Infra --> Ai[AI and agent runtime]
+    Infra --> Qdrant[Qdrant client and vector services]
+    Infra --> Hosted[Vector sync and backfill hosted services]
+    Infra --> Integrations[Email, payment, and external service adapters]
+    Api --> Http[Middleware, auth, rate limits, SignalR, API versioning]
+~~~
 
-    subgraph Infrastructure ["AddInfrastructure()"]
-        AI[AI Engine, Chat Router, Agents]
-        Vector[Qdrant Store & Outbox Sync]
-        Payments[Stripe, JazzCash, EasyPaisa]
-        Identity[Identity & JwtTokenGenerator]
-        Background[VectorSyncBackgroundService]
-    end
+## Database registration
 
-    subgraph Persistence ["AddPersistence()"]
-        DbContext[ApplicationDbContext]
-        PostgreSQL[(Microsoft SQL Server)]
-    end
+Infrastructure configures BusinessOSDbContext with Entity Framework Core's SQL Server provider using ConnectionStrings:DefaultConnection. When UseInMemoryDatabase is enabled, the application can use EF Core InMemory for selected test scenarios. InMemory is not a substitute for SQL Server integration tests.
 
-    AddApp --> Application
-    AddInfra --> Infrastructure
-    AddPersist --> Persistence
-```
+The context is registered through AddDbContext and AddDbContextFactory with scoped factory lifetime. SQL Server interceptors include vector outbox synchronization and slow-query diagnostics.
 
----
+## Service lifetime guidance
 
-## Execution Flow
+Exact lifetimes are defined in BusinessOS.Infrastructure/DependencyInjection.cs and should be checked before changing a registration.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Host as WebApplicationBuilder
-    participant Container as IServiceProvider (Built Container)
-    participant ReqScope as IServiceScope (Per HTTP Request)
-    participant Endpoint as Minimal API Endpoint
-    participant Handler as CreateInvoiceCommandHandler
+| Lifetime | Intended use | Examples in the current registration |
+|---|---|---|
+| Singleton | Stateless/shared clients or thread-safe infrastructure shared across requests | Cache service, Qdrant client/vector store, entity projector registry, interceptors |
+| Scoped | Request/tenant/user-specific services and DbContext access | BusinessOSDbContext, tenant provider/context, current-user services, application business services |
+| Transient | Lightweight services created when requested | Validators or handlers where registered with transient semantics |
 
-    Host->>Host: Register Services (AddApplication, AddInfrastructure)
-    Host->>Container: BuildServiceProvider()
-    Note over Container: Singletons Instantiated (ICacheService, QdrantClient)
+Do not infer the lifetime of every interface from this table. Confirm the registration at the implementation before changing it.
 
-    HTTP Request->>ReqScope: CreateScope()
-    ReqScope->>Endpoint: Resolve IMediator
-    Endpoint->>ReqScope: mediator.Send(command)
-    ReqScope->>Handler: Resolve Handler + Scoped Dependencies (DbContext, TenantContext)
-    Handler-->>ReqScope: Execution Finished
-    ReqScope->>ReqScope: Dispose Scoped Services (DbContext)
-```
+## Configuration and options
 
----
+Typed options are bound from configuration sections such as Ai, Jwt, Qdrant, VectorSync, cache, and logging performance settings. Environment variables override JSON configuration in deployed environments.
 
-## Service Lifetime Breakdown
+See [Configuration](Configuration.md) for the current configuration matrix and secret-handling rules.
 
-| Lifetime | Description | Key Services Registered |
-| :--- | :--- | :--- |
-| **`Singleton`** | Created once per application lifetime; shared across all requests. | `ICacheService`, `QdrantVectorStore`, `PermissionPolicyProvider`, `IOptions<T>` settings |
-| **`Scoped`** | Created once per HTTP request scope; disposed when request ends. | `ApplicationDbContext`, `ITenantContext`, `ICurrentUserService`, `IInvoiceService`, `IAuthService` |
-| **`Transient`** | Created every time requested from container. | `IPipelineBehavior<,>` (`LoggingBehavior`, `ValidationBehavior`), `IValidator<T>` |
+## Common pitfalls
 
----
+- **Captive dependency:** Do not inject scoped services such as BusinessOSDbContext or tenant context into singleton services.
+- **Tenant leakage:** Never store request-specific tenant or user state in singleton fields.
+- **Provider mismatch:** Keep runtime and design-time EF Core configuration on SQL Server.
+- **Duplicate registrations:** Check existing extension methods before adding another registration for the same interface.
+- **Background service scope:** Hosted services should create an IServiceScope before resolving scoped DbContext or application services.
+- **InMemory assumptions:** Test SQL Server-specific transactions, constraints, migrations, and query translation against SQL Server.
 
-## Dependencies
-* **Microsoft.Extensions.DependencyInjection**: Core IoC container.
-* **MediatR**: `AddMediatR` scanner.
-* **FluentValidation.DependencyInjectionExtensions**: `AddValidatorsFromAssembly`.
+## Key source files
 
----
+- BusinessOS.API/Program.cs
+- BusinessOS.Application/DependencyInjection.cs
+- BusinessOS.Infrastructure/DependencyInjection.cs
+- BusinessOS.Infrastructure/BusinessOSDbContextFactory.cs
+- BusinessOS.Infrastructure/Data/BusinessOSDbContext.cs
 
-## Used By
-* ASP.NET Core Web Host (`BusinessOS.API/Program.cs`).
+## Related documents
 
----
-
-## Calls To
-* `IServiceCollection.AddScoped()`, `AddSingleton()`, `AddTransient()`.
-
----
-
-## Important Classes
-* `BusinessOS.Application.DependencyInjection`: Registers MediatR CQRS handlers, validators, generators, and behaviors.
-* `BusinessOS.Infrastructure.DependencyInjection`: Registers database, identity, vector search, AI agents, payment gateways, and background services.
-
----
-
-## Important Interfaces
-* `IServiceCollection`: Service registration API contract.
-* `IServiceProvider`: Dependency resolution factory contract.
-
----
-
-## Important Methods
-* `AddApplication(this IServiceCollection services)`
-* `AddInfrastructure(this IServiceCollection services, IConfiguration configuration)`
-
----
-
-## Configuration
-Option patterns (`IOptions<T>`) are registered into DI:
-```csharp
-services.Configure<AiOptions>(configuration.GetSection("Ai"));
-services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
-services.Configure<QdrantOptions>(configuration.GetSection("Qdrant"));
-```
-
----
-
-## Common Pitfalls
-* **Captive Dependencies**: Injecting a `Scoped` service (like `ApplicationDbContext` or `ITenantContext`) into a `Singleton` service (like `CacheService`) causes state corruption across requests.
-* **Missing Service Registration**: Injecting an unregistered interface throws a `InvalidOperationException: No service for type '...' has been registered` at runtime.
-
----
-
-## Future Improvements
-* Add Scrutor for automatic assembly convention scanning of repositories and application services.
-
----
-
-## Related Documents
-* [Architecture.md](Architecture.md)
-* [Services.md](Services.md)
+- [Architecture](Architecture.md)
+- [Services](Services.md)
+- [Database](Database.md)
+- [Configuration](Configuration.md)
