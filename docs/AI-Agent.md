@@ -1,181 +1,123 @@
-# AI Agent Framework Guide: BusinessOS Backend
+# AI Agent Framework — BusinessOS
 
-## Purpose
-This document provides a comprehensive analysis of the Autonomous AI Agent Framework inside BusinessOS, detailing intent recognition, multi-step workflow planning, tool selection, memory retention, neural voice synthesis, and OpenAI LLM execution.
+## Overview
 
----
+BusinessOS contains an AI assistant and an AI employee runtime that connects natural-language requests to selected business capabilities. The runtime is implemented in the backend; the Angular application provides the user-facing chat, workforce, workflow, and approval experiences.
 
-## Responsibilities
-* Analyze incoming user natural language requests for intent and page context.
-* Determine if a single-turn reply or multi-step autonomous workflow is required (`AgentPlanner.RequiresWorkflow`).
-* Select and execute registered domain tools (`AiToolName` - e.g. `CreateInvoice`, `GetLowStock`, `GenerateInventoryReport`, `CreateSale`, `GetPurchaseRecommendations`).
-* Maintain conversational memory (`AiMemoryStateDto`) and user page context (`AiPageContextDto`).
-* Synthesize natural voice audio responses using Edge Neural TTS (`EdgeNeuralTtsService`).
-* Embellish responses using `AiNaturalReplyBuilder`.
+The model is not a trusted application component. It can suggest tools and arguments, but backend code remains responsible for tenant scope, user permissions, employee tool allowlists, risk classification, validation, and business mutations.
 
----
+## Main runtime components
 
-## How It Works
-The AI Agent framework operates as an autonomous agentic system embedded within `BusinessOS.Infrastructure/AI`:
+| Component | Responsibility |
+|---|---|
+| AgentEmployeeService | Entry point for AI employee chat and streaming. |
+| AgentRuntimeOrchestrator | Coordinates intent parsing, planning, workflow persistence, tool execution, copilot context, memory, and insights. |
+| AgentPlanner | Produces structured multi-step plans when a request needs workflow execution. |
+| AgentWorkflowService | Persists workflow runs and ordered steps. |
+| AgentToolExecutor | Validates selected employee tool access and user permissions before tool execution. |
+| AgentToolRiskClassifier | Classifies tool impact and determines whether explicit confirmation is required. |
+| SophiaModelToolLoop | Runs model-driven tool interactions in the employee runtime. |
+| AgentActionLogger | Records action outcomes and forwards available observability data. |
+| AiChatService / copilot services | Existing AI chat, prompt, context, and tool-loop functionality. |
 
-1. **Intent Analysis**: `AiMessageAnalyzer` evaluates user prompts against page context to identify intents (`ReportGeneration`, `Workflow`, `Onboarding`, `DirectAction`, `GeneralQnA`).
-2. **Workflow Planning**: `AgentPlanner` evaluates if multi-step orchestration is required. If true, it returns an `AgentWorkflowPlanDto` containing sequenced execution steps.
-3. **Tool Invocation**: `AiActionService` maps tools (`AgentBusinessTools`, `AgentEmployeeTools`) to EF Core domain commands/queries.
-4. **Context Enrichment**: `AiContextService` gathers relevant RAG documents, entity statistics, and conversation history.
-5. **LLM Completion**: `OpenAiChatClient` / `CursorLlmChatClient` formats system prompts and tool results into an OpenAI API payload.
-6. **Natural Reply & Voice**: `AiNaturalReplyBuilder` formats final markdown outputs while `EdgeNeuralTtsService` generates audio streams for voice playback.
+Important source files:
+- BusinessOS.Infrastructure/AI/Agents/AgentEmployeeService.cs
+- BusinessOS.Infrastructure/AI/Agents/AgentWorkflowService.cs
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentRuntimeOrchestrator.cs
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentToolExecutor.cs
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentToolRiskClassifier.cs
+- BusinessOS.Infrastructure/AI/Agents/Runtime/AgentActionLogger.cs
+- BusinessOS.API/Endpoints/AgentEndpoints.cs
 
-```mermaid
-graph TD
-    User Prompt --> Analyzer[AiMessageAnalyzer: Detect Intent]
-    Analyzer --> Planner[AgentPlanner: Requires Workflow?]
+## Employee profile model
 
-    alt Single-Turn Interaction
-        Planner -->|No| PromptBuilder[AiPromptBuilder & AiContextService]
-        PromptBuilder --> LLM[OpenAiChatClient]
-        LLM --> ReplyBuilder[AiNaturalReplyBuilder]
-    else Multi-Step Autonomous Workflow
-        Planner -->|Yes| Plan[Generate AgentWorkflowPlanDto]
-        Plan --> ExecutionLoop[Execute Step Tool via AiActionService]
-        ExecutionLoop --> Tools[AgentBusinessTools / EmployeeTools]
-        Tools --> EntityMutation[EF Core / DbContext Action]
-        EntityMutation --> ExecutionLoop
-        ExecutionLoop --> StepSummary[Collect All Step Results]
-        StepSummary --> LLM
-    end
+AgentProfile stores a stable key, display name, role title, specialty, system persona prompt, default language, allowed tool list, default status, and activation status. A null TenantId represents a system-wide default profile; a tenant-specific row represents that tenant's override.
 
-    ReplyBuilder --> Response[Final Response + Neural TTS Audio]
-```
+Tenant owners/admins can use separate endpoints to:
+- activate or deactivate an employee;
+- customize display name, role title, specialty, and default language;
+- retrieve and update the employee's allowed tool list;
+- inspect agent audit history.
 
----
+The profile-management API intentionally separates editable presentation fields from protected persona and permission data.
 
-## Execution Flow
+## HTTP surface
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Endpoint as AiEndpoints / Hub
-    participant Analyzer as AiMessageAnalyzer
-    participant Planner as AgentPlanner
-    participant Action as AiActionService
-    participant Tools as AgentEmployeeTools
-    participant LLM as OpenAiChatClient
-    participant Reply as AiNaturalReplyBuilder
+The agent endpoint group is authenticated and rate-limited. Its routes are under the versioned business API prefix /api/v1.
 
-    User->>Endpoint: "Create PO for low stock items and generate inventory report"
-    Endpoint->>Analyzer: AnalyzeIntent(message, context)
-    Analyzer-->>Endpoint: Intent: ReportGeneration
-    Endpoint->>Planner: Plan(agentKey, intent, message, page, memory)
-    Planner-->>Endpoint: Plan: [1. GetLowStock, 2. GetPurchaseRecommendations, 3. GenerateInventoryReport]
-    
-    loop For Each Planned Step
-        Endpoint->>Action: ExecuteToolAsync(toolName, parameters)
-        Action->>Tools: Call LowStock / PDF generator
-        Tools-->>Action: Step Execution Result Data
-        Action-->>Endpoint: Step Result Payload
-    end
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /api/v1/agents/chat | Employee chat request |
+| POST | /api/v1/agents/chat/stream | Stream progress and final response |
+| GET | /api/v1/agents/employees | List effective employee profiles |
+| PUT | /api/v1/agents/employees/{agentKey}/activation | Tenant activation override |
+| PUT | /api/v1/agents/employees/{agentKey}/configuration | Tenant profile customization |
+| GET/PUT | /api/v1/agents/employees/{agentKey}/permissions | Read/update allowed tools |
+| GET | /api/v1/agents/audit-history | Tenant agent audit history |
+| GET | /api/v1/agents/workflows | List tenant workflow runs |
+| GET | /api/v1/agents/workflows/{workflowId} | Read a tenant workflow |
+| POST | /api/v1/agents/actions/proposals | Create supported action proposal |
+| GET | /api/v1/agents/actions/proposals | List proposals |
+| GET | /api/v1/agents/actions/proposals/{proposalId} | Read a proposal |
+| POST | /api/v1/agents/actions/proposals/{proposalId}/decision | Approve/reject proposal |
+| POST | /api/v1/agents/actions/proposals/{proposalId}/execute | Execute an approved supported action |
 
-    Endpoint->>LLM: Send Conversation + Step Results
-    LLM-->>Endpoint: Synthesized AI Summary
-    Endpoint->>Reply: Format Markdown & Generate TTS
-    Reply-->>User: Markdown Summary + Audio Stream
-```
+See the route implementation and [API Versioning](API-Versioning.md) for the authoritative contract.
 
----
+## Workflow execution
 
-## Registered Agent Personas (`AgentKeys`)
-* **`sales_agent`**: Customer relationship, quotations, invoice generation, and order closing.
-* **`inventory_agent`**: Stock level tracking, low-stock alerts, warehouse reordering, and PO generation.
-* **`finance_agent`**: Expense analysis, profit & loss summary, tax metrics, and billing reports.
-* **`onboarding_agent`**: Guided multi-step tenant setup and company configuration.
+An AgentWorkflowRun is tenant-scoped and records the initiating user, selected agent key, title, lifecycle status, current step, progress JSON, result summary, error, and timestamps. AgentWorkflowStep records ordered steps and their status.
 
----
+The runtime can plan and execute multi-step workflows using registered tools. Persisting a workflow record does not, by itself, guarantee scheduled execution, automatic crash recovery, exactly-once side effects, or unrestricted agent-to-agent delegation. Those are separate engineering capabilities and must be documented as implemented only after code and tests establish them.
 
-## Agent Business Tools (`AiToolName`)
-* `CreateCustomer`: Adds new customer records.
-* `CreateInvoice`: Generates formal customer invoices.
-* `CreateSale`: Records completed sales transactions.
-* `GetInventorySummary`: Fetches real-time stock levels.
-* `GetLowStock`: Filters inventory items below safety thresholds.
-* `GetPurchaseRecommendations`: Calculates AI-driven restock quantities.
-* `GenerateInventoryReport`: Compiles PDF inventory intelligence reports.
+## Tool authorization
 
----
+The tool executor enforces two independent checks:
+1. The authenticated user's BusinessOS permission allows the tool.
+2. The selected employee's effective tenant profile allowlist includes the tool.
 
-## Dependencies
-* **OpenAI SDK**: API integration for completions.
-* **EdgeNeuralTtsService**: Neural voice generation.
-* **QuestPDF / HTML-to-PDF**: Report rendering.
-* **ApplicationDbContext**: Entity queries and mutations.
+Both checks are required. The model cannot grant permissions, change the tenant, or switch the selected employee identity. The checks also apply to retry/search paths.
 
----
+## Risk and confirmation
 
-## Used By
-* `AiEndpoints.cs`: Exposed via `/api/ai/chat`, `/api/ai/agent/execute`.
-* `AgentHub.cs`: SignalR websocket hub for real-time streaming agent steps.
+The risk classifier categorizes tools as ReadOnly, Low, High, or Critical. Unknown tools default to Critical. The current confirmation guard requires explicit confirmation for every non-read-only tool.
 
----
+Do not add a tool without:
+- registering it in the supported tool catalog;
+- implementing backend authorization;
+- assigning a risk level;
+- validating arguments and tenant-owned references;
+- defining idempotency and retry behavior;
+- adding tests for allowed and denied execution.
 
-## Calls To
-* `OpenAiChatClient.CompleteAsync()`
-* `AgentBusinessTools.ExecuteAsync()`
-* `QdrantVectorStore.SearchAsync()`
+## Sales Agent follow-up proposal
 
----
+The currently documented proposal type is SendCustomerFollowUp. It is not a general-purpose messaging connector.
 
-## Important Classes
-* `AgentPlanner`: Heuristic and intent-based multi-step workflow planner.
-* `AiActionService`: Tool executor mapping tool names to domain services.
-* `AiChatService`: Primary orchestrator for chat sessions.
-* `AiNaturalReplyBuilder`: Formats Markdown responses with emojis, bullet points, and voice cues.
-* `EdgeNeuralTtsService`: Converts text responses to MP3 audio via Microsoft Edge TTS API.
+1. A proposal is created and stored as an AgentWorkflowRun in AwaitingApproval.
+2. A permitted Owner/Admin/Manager reviews and approves or rejects it.
+3. Approval changes the state to Approved but does not send an email.
+4. The separate execute endpoint rechecks the tenant's Sales Agent capability, role, proposal state, customer ownership/activity, and email validity.
+5. The API claims the proposal for a single execution attempt, records audit events, and invokes the configured email service.
+6. If delivery fails or email is not configured, the proposal is marked failed. Automatic SMTP retry is deliberately disabled to avoid duplicate sends.
 
----
+This lifecycle is specific to the supported proposal action. Do not infer that WhatsApp, SMS, social publishing, refunds, or all agent write operations are available.
 
-## Important Interfaces
-* `IAgentPlanner`: Workflow plan creation contract.
-* `ILlmChatClient`: LLM abstraction contract.
-* `IAiChatService`: High-level chat service contract.
+## Context, memory, RAG, and language
 
----
+The runtime can use conversation memory, page context, structured business data, and RAG retrieval to ground responses. Qdrant is the vector index; SQL Server is the source of truth. Supported employee language defaults include English, Urdu, Roman Urdu, and Arabic. See:
+- [RAG](RAG.md)
+- [Prompt Pipeline](Prompt-Pipeline.md)
+- [Vector Search](Vector-Search.md)
+- [Navla Language and Voice](Sophia-Language.md)
 
-## Important Methods
-* `AgentPlanner.RequiresWorkflow()`: Evaluates string matching and intent flags.
-* `AgentPlanner.Plan()`: Assembles step sequences.
-* `AiActionService.ExecuteActionAsync()`: Invokes tool functions.
+## Security and contributor checklist
 
----
-
-## Configuration
-Controlled via `appsettings.json`. Leave the API key empty in source control.
-
-```json
-{
-  "Ai": {
-    "OpenAiApiKey": "",
-    "OpenAiModel": "gpt-4o-mini",
-    "OpenAiEmbeddingModel": "text-embedding-3-small"
-  }
-}
-```
-
-Language detection, Urdu, Roman Urdu, Arabic, and voice are described in [Navla language, voice, and business answers](Sophia-Language.md).
-
----
-
-## Common Pitfalls
-* **Infinite Tool Loops**: Ensuring tool executions set strict step caps (max 10 steps per workflow plan) prevents recursive execution.
-* **Model Selection**: Using high-temperature settings (> 0.7) for financial or inventory tool parameters can lead to invalid JSON parsing errors; keep temperature at <= 0.3 for tool execution.
-
----
-
-## Future Improvements
-* Add function-calling via native OpenAI JSON Schema function definitions alongside heuristic planning.
-
----
-
-## Related Documents
-* [RAG.md](file:///d:/Business_OS/BusinessOS/docs/RAG.md)
-* [Prompt-Pipeline.md](file:///d:/Business_OS/BusinessOS/docs/Prompt-Pipeline.md)
-* [Vector-Search.md](file:///d:/Business_OS/BusinessOS/docs/Vector-Search.md)
+- Derive tenant context from authenticated server state and validated membership.
+- Do not rely on prompt instructions or frontend guards for authorization.
+- Keep employee tool allowlists and user RBAC checks independent.
+- Fail closed for unknown tools.
+- Treat all non-read-only actions as requiring explicit confirmation.
+- Use explicit tenant filters when a privileged operation bypasses global filters.
+- Never log secrets, access tokens, private customer data, or full sensitive prompts.
+- Add tenant isolation, authorization, invalid-argument, retry, and side-effect tests.
