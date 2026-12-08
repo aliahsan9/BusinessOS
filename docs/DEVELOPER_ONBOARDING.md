@@ -24,10 +24,12 @@ C:\dev\
 For the recommended container workflow, install:
 
 - **Git for Windows** — clone the source code.
-- **.NET 10 SDK** — run the PowerShell setup and EF Core migration tools.
+- **.NET 10 SDK** — build the backend, run tests, and use the PowerShell setup and EF Core migration tools.
 - **Docker Desktop** — run SQL Server, Qdrant, API and Angular containers.
 
-Start Docker Desktop and wait until docker info succeeds.
+Start Docker Desktop and wait until `docker info` succeeds.
+
+**Using Visual Studio:** Visual Studio is optional but recommended for IDE debugging. Install a current Visual Studio release with .NET 10 SDK/targeting support and the **ASP.NET and web development** workload. Open `BusinessOS.slnx` from the backend repository root. If Visual Studio does not recognize the solution format or the `.NET 10` target, update Visual Studio and install the .NET 10 SDK before building. Visual Studio is not required for the Docker workflow.
 
 Node.js/npm and a local SQL Server Express installation are only needed for the optional host-debugging workflow in [deploy/README.md](../deploy/README.md).
 
@@ -52,6 +54,7 @@ If C:\dev already exists, do not run mkdir again; simply cd C:\dev.
 ~~~powershell
 git --version
 dotnet --list-sdks
+dotnet --info
 docker --version
 docker compose version
 docker info
@@ -59,7 +62,30 @@ docker info
 
 Confirm that a .NET 10 SDK appears in the SDK list and Docker can connect to its engine.
 
-## 5. Generate local configuration
+## 5. Restore and build the backend in Visual Studio or the CLI
+
+Before starting the application, verify that the complete solution compiles.
+
+**Visual Studio**
+
+1. Open `BusinessOS.slnx` (not an individual project).
+2. Select **Build > Restore NuGet Packages**.
+3. Select **Build > Rebuild Solution**.
+4. Check the **Error List** and **Output > Build** windows. Fix the first actual C# or restore error first; missing `obj\\...\\ref\\*.dll` metadata errors are often downstream errors caused by an earlier project failing to compile.
+
+**PowerShell / command line**
+
+Run these commands from the backend repository root:
+
+~~~powershell
+dotnet restore BusinessOS.slnx
+dotnet build BusinessOS.slnx --configuration Debug --no-restore
+dotnet test BusinessOS.slnx --configuration Debug --no-build
+~~~
+
+A successful build confirms compilation only. Starting the API also requires local configuration and a reachable database, which the next steps prepare.
+
+## 6. Generate local configuration
 
 Run the project helper from the backend repository:
 
@@ -73,7 +99,7 @@ The recommended container workflow uses SQL_MODE=container and the separate data
 
 Do not commit files under deploy/env/.env.* or private certificate files.
 
-## 6. Start the full application
+## 7. Start the full application
 
 ~~~powershell
 .\dev.ps1 start
@@ -100,7 +126,7 @@ The first run can take several minutes because Docker may need to download the S
 
 Qdrant's REST API is on port 6333 and its gRPC endpoint is on port 6334. SQL Server is published only on loopback port 14331 for local migration tooling.
 
-## 7. AI and external integrations
+## 8. AI and external integrations
 
 An OpenAI API key is not required to start the core application. Without a configured key, features that need paid OpenAI chat, embeddings, or speech calls will not be available.
 
@@ -108,7 +134,7 @@ If you want to enable them, open the gitignored file deploy/env/.env.dev and set
 
 Email, Google sign-in, and payment-provider integrations also require their own valid configuration. They are optional for basic local development and should remain disabled unless you have test credentials.
 
-## 8. Stop the environment safely
+## 9. Stop the environment safely
 
 ~~~powershell
 .\dev.ps1 stop
@@ -118,23 +144,11 @@ This stops the development containers and preserves named volumes. Your SQL Serv
 
 Do not use docker compose down -v as a normal stop command: the -v option deletes persistent volumes and local data.
 
-## 9. Daily development and debugging
+## 10. Daily development and debugging
 
 The recommended Docker workflow builds the API and frontend into containers. It is convenient for a consistent first-run experience, but it does not mount the source tree for hot reload. After changing code, rebuild the relevant application image using the deployment commands in [deploy/README.md](../deploy/README.md#15-rebuild-after-code-changes).
 
 For IDE debugging and hot reload, use **Workflow A** in [deploy/README.md](../deploy/README.md#3-workflow-a--everyday-coding). Workflow A runs API and Angular on Windows and uses Qdrant in Docker. It requires Node.js/npm and a local SQL Server Express instance. Read the database and migration warnings in that guide before using it.
-
-## 10. Run backend tests
-
-From the backend repository root:
-
-~~~powershell
-dotnet restore BusinessOS.slnx
-dotnet build BusinessOS.slnx
-dotnet test BusinessOS.slnx
-~~~
-
-For changes involving SQL Server behavior, validate with the SQL Server provider as well. EF Core InMemory tests are useful for isolated logic but do not validate SQL Server-specific behavior.
 
 ## 11. Understand the code before changing it
 
@@ -158,10 +172,26 @@ A practical reading order:
 
 Keep tenant isolation and authorization enforced by the backend. Never trust a tenant ID, role, permission, or AI-generated instruction merely because the frontend or model supplied it.
 
-## 12. Troubleshooting
+## 12. Run backend tests
+
+From the backend repository root:
+
+~~~powershell
+dotnet restore BusinessOS.slnx
+dotnet build BusinessOS.slnx --configuration Release --no-restore
+dotnet test BusinessOS.slnx --configuration Release --no-build
+~~~
+
+For changes involving SQL Server behavior, validate with the SQL Server provider as well. EF Core InMemory tests are useful for isolated logic but do not validate SQL Server-specific behavior.
+
+## 13. Troubleshooting
 
 | Problem | What to check |
 |---|---|
+| Visual Studio cannot load the solution or target framework | Update Visual Studio to a release supporting .NET 10 and `.slnx`, and install the .NET 10 SDK. |
+| `Metadata file ... ref\\*.dll could not be found` | Find the first earlier error in the Error List or Build Output. Fix that project's compile/restore error, then run **Rebuild Solution**. Missing metadata files are commonly secondary errors. |
+| `Merge conflict marker encountered` or tokens such as `<<<<<<<`, `=======`, `>>>>>>>` | The source file contains unresolved Git conflict text. Do not delete arbitrary lines; resolve the conflict by preserving the intended code from both branches, then rebuild. |
+| `dotnet restore` fails | Check network access, NuGet package sources, and that the .NET 10 SDK is installed. |
 | docker info cannot connect | Start Docker Desktop and wait for the engine to become ready. |
 | Setup says frontend repository is missing | Confirm BusinessOS_UI is cloned beside BusinessOS, not inside it. |
 | SQL Server image does not start | Ensure at least 8 GB is free on C: and Docker Desktop has enough memory/disk allocated. |
