@@ -322,7 +322,9 @@ public class CriticalWorkflowIntegrationTests : IntegrationTestBase
             || path.Contains("openapi")
             || path.Contains("scalar")
             || path.Contains("swagger")
-            || path.Contains("/billing/plans");
+            || path.Contains("/billing/plans")
+            // This single launch announcement endpoint is intentionally public; its sibling launch routes require authorization.
+            || path.EndsWith("/launch/notice", StringComparison.Ordinal);
     }
 
     private async Task<AuthResponse> AsEmployeeAsync(AuthResponse owner)
