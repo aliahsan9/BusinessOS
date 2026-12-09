@@ -185,11 +185,13 @@ This is a local simulation. It does not prove that a public deployment is ready.
 
 ## 8. Start containerized development (workflow B)
 
+From the repository root, use the development helper after completing [local setup](../docs/DEVELOPER_ONBOARDING.md#6-generate-local-configuration):
+
 ```powershell
-cd D:\Business_OS\BusinessOS
-powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\scripts\migrate-db.ps1 -Environment dev -Action update
-powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\scripts\start-dev.ps1 -Workflow B
+.\dev.ps1 start
 ```
+
+On a fresh setup, the helper starts the SQL Server and Qdrant dependency containers before checking migrations. If migrations are pending, it applies them to the isolated `BusinessOS_DockerDev` database and then starts the API and web containers. Do not run the migration command first on a stopped stack: it connects to SQL Server but does not start the database container.
 
 Open `http://127.0.0.1:4200`. Scalar is available at `http://127.0.0.1:5162/scalar` because this environment uses `Development`.
 
