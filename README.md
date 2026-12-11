@@ -1,3 +1,4 @@
+BusinessOS — A Multi-Tenant ERP Platform with an AI-Powered Workforce for Modern Businesses
 **One platform to manage your business. One intelligent assistant to help you run it.**
 
 BusinessOS is an AI-powered, multi-tenant business management platform designed to help freelancers, startups, agencies, and growing businesses manage their operations from a unified workspace.
