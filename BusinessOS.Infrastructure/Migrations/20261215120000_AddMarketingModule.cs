@@ -22,7 +22,7 @@ public sealed partial class AddMarketingModule : Migration
                 [TargetAudience] nvarchar(2000) NULL,
                 [BrandValues] nvarchar(4000) NULL,
                 [PreferredLanguage] nvarchar(40) NULL,
-                [BrandGuidelines] nvarchar(8000) NULL,
+                [BrandGuidelines] nvarchar(max) NULL,
                 [LogoAssetReference] nvarchar(500) NULL,
                 [CreatedAt] datetime2 NOT NULL,
                 [UpdatedAt] datetime2 NULL,
