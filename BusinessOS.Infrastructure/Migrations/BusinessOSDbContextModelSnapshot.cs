@@ -8991,6 +8991,160 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.Navigation("Usage");
                 });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingBrandProfile", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("BusinessName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Description").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<string>("BrandGuidelines").HasMaxLength(8000).HasColumnType("nvarchar(8000)");
+                    b.Property<string>("BrandValues").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<string>("BrandVoice").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("Industry").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("LogoAssetReference").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<string>("PreferredLanguage").HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<string>("TargetAudience").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Website").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId").IsUnique().HasFilter("[IsDeleted] = 0");
+                    b.ToTable("MarketingBrandProfiles");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingCampaign", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<decimal?>("Budget").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Channel").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Description").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<DateTimeOffset?>("EndDate").HasColumnType("datetimeoffset");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("MetadataJson").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Objective").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTimeOffset?>("StartDate").HasColumnType("datetimeoffset");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<string>("TargetAudience").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "Status", "StartDate");
+                    b.ToTable("MarketingCampaigns");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingContent", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("ApprovedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("ApprovedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<Guid?>("CampaignId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Channel").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<string>("ContentType").IsRequired().HasMaxLength(60).HasColumnType("nvarchar(60)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("CreatedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.Property<string>("Body").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("MetadataJson").HasColumnType("nvarchar(max)");
+                    b.Property<DateTimeOffset?>("PublishedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("RejectionReason").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<DateTimeOffset?>("ScheduledAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(300).HasColumnType("nvarchar(300)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("CampaignId");
+                    b.HasIndex("TenantId", "Status", "CreatedAt");
+                    b.HasIndex("TenantId", "ScheduledAt");
+                    b.ToTable("MarketingContents");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingPolicy", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Description").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<bool>("Enabled").HasColumnType("bit");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+                    b.Property<string>("RulesJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "Name").IsUnique().HasFilter("[IsDeleted] = 0");
+                    b.ToTable("MarketingPolicies");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingPublishJob", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("ContentId").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<string>("LastError").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<DateTimeOffset?>("CompletedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("StartedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset>("ScheduledAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("AttemptCount").HasColumnType("int");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("ContentId");
+                    b.HasIndex("TenantId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("TenantId", "Status", "ScheduledAt");
+                    b.ToTable("MarketingPublishJobs");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Description").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<string>("Findings").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("ResearchType").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<string>("SourceReferencesJson").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<Guid>("TenantId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "CreatedAt");
+                    b.ToTable("MarketingResearchReports");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingContent", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.MarketingCampaign", "Campaign")
+                        .WithMany("ContentItems").HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Campaign");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingPublishJob", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.MarketingContent", "Content")
+                        .WithMany("PublishingJobs").HasForeignKey("ContentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Content");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingCampaign", b =>
+                {
+                    b.Navigation("ContentItems");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingContent", b =>
+                {
+                    b.Navigation("PublishingJobs");
+                });
+
 #pragma warning restore 612, 618
         }
     }
