@@ -125,3 +125,8 @@ The Web API will launch at `https://localhost:7197` (or configured HTTP/HTTPS po
 
 ## 📄 License
 This project is released under the standard repository license. See [LICENSE.txt](file:///d:/Business_OS/BusinessOS/LICENSE.txt) for details.
+
+
+## Marketing module
+
+The tenant-scoped Marketing API, persisted entities, approval workflow, scheduling semantics, supported endpoints, external-provider limitations, and migration instructions are documented in [docs/Marketing.md](docs/Marketing.md). The module is exposed under `/api/v1/marketing` in the v1 Scalar document.
