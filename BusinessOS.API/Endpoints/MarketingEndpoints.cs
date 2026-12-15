@@ -202,7 +202,7 @@ public static class MarketingEndpoints
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
             if (row.Status != "Approved") return Results.Conflict(new { message = "Only approved content can be scheduled." });
-            if (request.RunAtUtc is null || request.RunAtUtc <= DateTimeOffset.UtcNow)
+            if (request.RunAtUtc is null || request.RunAtUtc.Value <= DateTimeOffset.UtcNow)
                 return Results.BadRequest(new { message = "A future UTC schedule time is required." });
             var key = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? $"marketing-content-{id:N}" : request.IdempotencyKey.Trim();
             var existing = await db.MarketingPublishJobs.SingleOrDefaultAsync(x => x.IdempotencyKey == key, ct);
@@ -236,6 +236,40 @@ public static class MarketingEndpoints
                 .OrderBy(x => x.ScheduledAt).Select(x => ToContent(x)).ToListAsync(ct);
             return Results.Ok(new { from, to, view = view ?? "month", items });
         }).RequirePermission(PermissionCodes.NalvaView);
+
+        group.MapPost("/calendar/reschedule", async (RescheduleRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        {
+            if (request.RunAtUtc <= DateTimeOffset.UtcNow)
+                return Results.BadRequest(new { message = "A future UTC schedule time is required." });
+            var content = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == request.ContentId, ct);
+            if (content is null) return Results.NotFound();
+            if (content.Status != "Scheduled")
+                return Results.Conflict(new { message = "Only scheduled content can be rescheduled." });
+            var job = await db.MarketingPublishJobs
+                .Where(x => x.ContentId == content.Id && x.Status == "Pending")
+                .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+            if (job is null) return Results.Conflict(new { message = "No pending publishing job exists for this content." });
+            job.ScheduledAt = request.RunAtUtc;
+            job.UpdatedAt = DateTime.UtcNow;
+            content.ScheduledAt = request.RunAtUtc;
+            content.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { contentItemId = content.Id, runAtUtc = job.ScheduledAt, status = job.Status, publishingAvailable = false });
+        }).RequirePermission(PermissionCodes.NalvaManage);
+
+        group.MapPost("/content/{id:guid}/cancel-schedule", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        {
+            var content = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (content is null) return Results.NotFound();
+            if (content.Status != "Scheduled") return Results.Conflict(new { message = "Content is not scheduled." });
+            var jobs = await db.MarketingPublishJobs.Where(x => x.ContentId == id && x.Status == "Pending").ToListAsync(ct);
+            foreach (var job in jobs) { job.Status = "Cancelled"; job.UpdatedAt = DateTime.UtcNow; }
+            content.Status = "Approved";
+            content.ScheduledAt = null;
+            content.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(ToContent(content));
+        }).RequirePermission(PermissionCodes.NalvaManage);
 
         group.MapGet("/research", async (string? kind, BusinessOSDbContext db, CancellationToken ct) =>
         {
@@ -350,6 +384,7 @@ public static class MarketingEndpoints
     private sealed record ContentWriteRequest(string Title, string Body, string? Platform, string? ContentType, Guid? CampaignId);
     private sealed record RejectContentRequest(string Reason);
     private sealed record ScheduleRequest(DateTimeOffset? RunAtUtc, string? IdempotencyKey);
+    private sealed record RescheduleRequest(Guid ContentId, DateTimeOffset RunAtUtc);
     private sealed record ResearchWriteRequest(string Title, string? Kind, string? Description, string Body, string? SourcesJson);
     private sealed record PolicyWriteRequest(string Name, string? Description, string? RulesJson, bool Enabled = true);
 
