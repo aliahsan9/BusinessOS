@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BusinessOS.API.Authorization;
 using BusinessOS.Application.Common.Authorization;
 using BusinessOS.Application.Common.Interfaces;
@@ -151,7 +152,8 @@ public static class MarketingEndpoints
             {
                 Title = request.Title.Trim(), Body = request.Body, ContentType = request.ContentType ?? "General",
                 Channel = request.Platform ?? "General", CampaignId = request.CampaignId,
-                CreatedBy = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                CreatedBy = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+                MetadataJson = MergeContentMetadata(request, null)
             };
             db.MarketingContents.Add(row);
             await db.SaveChangesAsync(ct);
@@ -169,6 +171,7 @@ public static class MarketingEndpoints
                 return Results.BadRequest(new { message = "Campaign does not exist in the current tenant." });
             row.Title = request.Title.Trim(); row.Body = request.Body; row.Channel = request.Platform ?? row.Channel;
             row.ContentType = request.ContentType ?? row.ContentType; row.CampaignId = request.CampaignId ?? row.CampaignId;
+            row.MetadataJson = MergeContentMetadata(request, row.MetadataJson);
             row.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToContent(row));
@@ -374,13 +377,46 @@ public static class MarketingEndpoints
 
     private static BrandDto ToBrand(MarketingBrandProfile x) => new(x.Id, x.BusinessName, x.Industry, x.Description, x.TargetAudience, x.BrandVoice, x.BrandValues, x.PreferredLanguage, x.BrandGuidelines, x.LogoAssetReference, x.Website, x.CreatedAt, x.UpdatedAt);
     private static object ToCampaign(MarketingCampaign x) => new { id = x.Id, title = x.Name, objective = x.Objective, targetAudience = x.TargetAudience, startDate = x.StartDate, endDate = x.EndDate, status = x.Status, strategyBody = x.Description, createdAt = x.CreatedAt, channel = x.Channel, budget = x.Budget };
-    private static object ToContent(MarketingContent x) => new { id = x.Id, campaignId = x.CampaignId, title = x.Title, body = x.Body, platform = x.Channel, contentType = x.ContentType, approvalStatus = x.Status, scheduledPublishAt = x.ScheduledAt, suggestedPublishAt = x.ScheduledAt, approvedAt = x.ApprovedAt, rejectedReason = x.RejectionReason, createdAt = x.CreatedAt };
+    private static object ToContent(MarketingContent x)
+    {
+        var metadata = ReadContentMetadata(x.MetadataJson);
+        return new { id = x.Id, campaignId = x.CampaignId, title = x.Title, body = x.Body,
+            platform = x.Channel, contentType = x.ContentType, caption = metadata.Caption,
+            hashtagsJson = metadata.HashtagsJson, callToAction = metadata.CallToAction,
+            suggestedPublishAt = metadata.SuggestedPublishAt, imageAssetIdsJson = metadata.ImageAssetIdsJson,
+            approvalStatus = x.Status, scheduledPublishAt = x.ScheduledAt, approvedAt = x.ApprovedAt,
+            rejectedReason = x.RejectionReason, createdAt = x.CreatedAt };
+    }
+
+    private static string MergeContentMetadata(ContentWriteRequest request, string? currentJson)
+    {
+        var current = ReadContentMetadata(currentJson);
+        return JsonSerializer.Serialize(new ContentMetadata(
+            request.Caption ?? current.Caption,
+            request.HashtagsJson ?? current.HashtagsJson,
+            request.CallToAction ?? current.CallToAction,
+            request.SuggestedPublishAt ?? current.SuggestedPublishAt,
+            request.ImageAssetIdsJson ?? current.ImageAssetIdsJson));
+    }
+
+    private static ContentMetadata ReadContentMetadata(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new ContentMetadata(null, null, null, null, null);
+        try { return JsonSerializer.Deserialize<ContentMetadata>(json) ?? new ContentMetadata(null, null, null, null, null); }
+        catch (JsonException) { return new ContentMetadata(null, null, null, null, null); }
+    }
     private static object ToResearch(MarketingResearchReport x) => new { id = x.Id, kind = x.ResearchType, title = x.Title, body = x.Findings, sourcesJson = x.SourceReferencesJson, generatedAt = x.CreatedAt, status = x.Status, fabricated = false };
 
     private sealed record BrandDto(Guid Id, string BusinessName, string? Industry, string? BrandDescription, string? TargetAudience, string? BrandVoice, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl, string? Website, DateTime CreatedAt, DateTime? UpdatedAt);
     private sealed record BrandWriteRequest(string BusinessName, string? BrandDescription, string? Industry, string? Website, string? BrandVoice, string? TargetAudience, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl);
     private sealed record CampaignWriteRequest(string Title, string Objective, string? TargetAudience, string? StrategyBody, DateTimeOffset? StartDate, DateTimeOffset? EndDate, decimal? Budget, string? Channel, string? Status);
-    private sealed record ContentWriteRequest(string Title, string Body, string? Platform, string? ContentType, Guid? CampaignId);
+    private sealed record ContentWriteRequest(
+        string Title, string Body, string? Platform, string? ContentType, Guid? CampaignId,
+        string? Caption, string? HashtagsJson, string? CallToAction, string? SuggestedPublishAt,
+        string? ImageAssetIdsJson); 
+    private sealed record ContentMetadata(
+        string? Caption, string? HashtagsJson, string? CallToAction,
+        string? SuggestedPublishAt, string? ImageAssetIdsJson);
     private sealed record RejectContentRequest(string Reason);
     private sealed record ScheduleRequest(DateTimeOffset? RunAtUtc, string? IdempotencyKey);
     private sealed record RescheduleRequest(Guid ContentId, DateTimeOffset RunAtUtc);
