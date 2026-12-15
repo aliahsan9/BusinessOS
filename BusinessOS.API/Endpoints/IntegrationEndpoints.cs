@@ -11,6 +11,72 @@ public static class IntegrationEndpoints
         var group = app.MapGroup("/integrations").WithTags("Integrations").RequireAuthorization().RequireRateLimiting("api");
         group.MapGet("/marketplace", async (IIntegrationPlatform platform, CancellationToken ct) => Results.Ok(await platform.GetMarketplaceAsync(ct)));
         group.MapGet("/connections", async (IIntegrationPlatform platform, CancellationToken ct) => Results.Ok(await platform.GetConnectionsAsync(ct)));
+
+        // Health is derived from the integration connection and activity records that are
+        // currently persisted. Dead-letter and rate-limit telemetry is not implemented yet;
+        // the response explicitly marks those metrics unavailable instead of presenting
+        // fabricated zeroes as verified health.
+        group.MapGet("/health", async (IIntegrationPlatform platform, CancellationToken ct) =>
+        {
+            var connections = await platform.GetConnectionsAsync(ct);
+            var logs = await platform.GetLogsAsync(null, ct);
+            var now = DateTime.UtcNow;
+            var since = now.AddHours(-24);
+
+            var items = IntegrationProviderCatalog.All.Select(provider =>
+            {
+                var connection = connections.FirstOrDefault(x =>
+                    string.Equals(x.ProviderKey, provider.Key, StringComparison.OrdinalIgnoreCase));
+                var providerLogs = logs.Where(x =>
+                    string.Equals(x.ProviderKey, provider.Key, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var failures = providerLogs.Count(x => !x.Success && x.CreatedAt >= since);
+                var expired = connection?.TokenExpiresAt is DateTime expiry && expiry <= now;
+                var needsReconnect = expired || string.Equals(connection?.Status, "NeedsReauth", StringComparison.OrdinalIgnoreCase);
+                var status = connection?.Status ?? "NotConnected";
+
+                return new
+                {
+                    providerKey = provider.Key,
+                    providerName = provider.Name,
+                    category = provider.Category,
+                    connectionStatus = status,
+                    connectionId = connection?.Id,
+                    lastSuccessfulSynchronization = connection?.LastSuccessAt,
+                    tokenExpiresAt = connection?.TokenExpiresAt,
+                    lastError = connection?.LastError,
+                    credentialsExpired = expired,
+                    needsReconnect,
+                    openDeadLetters = (int?)null,
+                    recentFailures = failures,
+                    recentWebhookFailures = (int?)null,
+                    recoveryInstructions = needsReconnect
+                        ? "Reconnect this provider and verify its permissions."
+                        : connection is null
+                            ? "Connect this provider if your company needs it."
+                            : failures > 0
+                                ? "Review the recent activity log and test the connection."
+                                : "No recent failed API calls were found in the retained activity logs."
+                };
+            }).ToArray();
+
+            return Results.Ok(new
+            {
+                connectedCount = items.Count(x => string.Equals(x.connectionStatus, "Connected", StringComparison.OrdinalIgnoreCase)),
+                disconnectedCount = items.Count(x => x.connectionId is null || !string.Equals(x.connectionStatus, "Connected", StringComparison.OrdinalIgnoreCase)),
+                needsReauthCount = items.Count(x => x.needsReconnect),
+                expiredCredentialCount = items.Count(x => x.credentialsExpired),
+                openDeadLetterCount = (int?)null,
+                recentApiErrorCount = items.Sum(x => x.recentFailures),
+                rateLimitWarningCount = (int?)null,
+                deadLetterTelemetryAvailable = false,
+                webhookFailureTelemetryAvailable = false,
+                rateLimitTelemetryAvailable = false,
+                items,
+                pendingReconnectActions = items.Where(x => x.needsReconnect)
+                    .Select(x => x.providerName + " requires reconnection.")
+                    .ToArray()
+            });
+        });
         group.MapPost("/{provider}/authorize", async (string provider, IntegrationAuthorizeRequest request, IIntegrationPlatform platform, CancellationToken ct) =>
             Results.Ok(await platform.BeginAuthorizeAsync(provider, request, ct))).RequirePermission(PermissionCodes.NalvaManage);
         group.MapPost("/{provider}/callback", async (string provider, IntegrationCallbackRequest request, IIntegrationPlatform platform, CancellationToken ct) =>
