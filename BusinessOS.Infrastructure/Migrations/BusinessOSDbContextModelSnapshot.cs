@@ -9154,9 +9154,3 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingContent", b =>
         }
     }
 }
-
-
-            #pragma warning restore 612, 618
-        }
-    }
-}
