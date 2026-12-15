@@ -85,7 +85,7 @@ public sealed class MarketingIntegrationTests : IntegrationTestBase
         var id = body.RootElement.GetProperty("id").GetString();
 
         var submit = await IntegrationHttp.SendAuthorizedAsync(
-            Client, HttpMethod.Post, $"/api/v1/marketing/content/{id}/submit", auth, new { });
+            Client, HttpMethod.Post, $"/api/v1/marketing/content/{id}/submit", auth, new { unused = true });
         submit.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var approve = await IntegrationHttp.SendAuthorizedAsync(
