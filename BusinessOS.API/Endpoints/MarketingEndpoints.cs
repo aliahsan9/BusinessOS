@@ -241,7 +241,8 @@ public static class MarketingEndpoints
         {
             var query = db.MarketingResearchReports.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(kind)) query = query.Where(x => x.ResearchType == kind);
-            return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct));
+            var rows = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+            return Results.Ok(rows.Select(ToResearch).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
         group.MapPost("/research", async (ResearchWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
         {
@@ -250,7 +251,7 @@ public static class MarketingEndpoints
             var row = new MarketingResearchReport { Title = request.Title.Trim(), ResearchType = request.Kind ?? "General", Description = request.Description, Findings = request.Body, SourceReferencesJson = request.SourcesJson, Status = "Recorded" };
             db.MarketingResearchReports.Add(row);
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/v1/marketing/research/{row.Id}", row);
+            return Results.Created($"/api/v1/marketing/research/{row.Id}", ToResearch(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
         group.MapGet("/analytics", async (BusinessOSDbContext db, CancellationToken ct) => Results.Ok(new
@@ -341,6 +342,7 @@ public static class MarketingEndpoints
     private static BrandDto ToBrand(MarketingBrandProfile x) => new(x.Id, x.BusinessName, x.Industry, x.Description, x.TargetAudience, x.BrandVoice, x.BrandValues, x.PreferredLanguage, x.BrandGuidelines, x.LogoAssetReference, x.Website, x.CreatedAt, x.UpdatedAt);
     private static object ToCampaign(MarketingCampaign x) => new { id = x.Id, title = x.Name, objective = x.Objective, targetAudience = x.TargetAudience, startDate = x.StartDate, endDate = x.EndDate, status = x.Status, strategyBody = x.Description, createdAt = x.CreatedAt, channel = x.Channel, budget = x.Budget };
     private static object ToContent(MarketingContent x) => new { id = x.Id, campaignId = x.CampaignId, title = x.Title, body = x.Body, platform = x.Channel, contentType = x.ContentType, approvalStatus = x.Status, scheduledPublishAt = x.ScheduledAt, suggestedPublishAt = x.ScheduledAt, approvedAt = x.ApprovedAt, rejectedReason = x.RejectionReason, createdAt = x.CreatedAt };
+    private static object ToResearch(MarketingResearchReport x) => new { id = x.Id, kind = x.ResearchType, title = x.Title, body = x.Findings, sourcesJson = x.SourceReferencesJson, generatedAt = x.CreatedAt, status = x.Status, fabricated = false };
 
     private sealed record BrandDto(Guid Id, string BusinessName, string? Industry, string? BrandDescription, string? TargetAudience, string? BrandVoice, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl, string? Website, DateTime CreatedAt, DateTime? UpdatedAt);
     private sealed record BrandWriteRequest(string BusinessName, string? BrandDescription, string? Industry, string? Website, string? BrandVoice, string? TargetAudience, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl);
