@@ -280,7 +280,7 @@ public static class MarketingEndpoints
         }).RequirePermission(PermissionCodes.NalvaView);
         group.MapPost("/research", async (ResearchWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Findings))
+            if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title and findings are required."] });
             var row = new MarketingResearchReport { Title = request.Title.Trim(), ResearchType = request.Kind ?? "General", Description = request.Description, Findings = request.Body, SourceReferencesJson = request.SourcesJson, Status = "Recorded" };
             db.MarketingResearchReports.Add(row);
@@ -321,7 +321,7 @@ public static class MarketingEndpoints
             await db.SaveChangesAsync(ct); return Results.Ok(row);
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/accounts", () => Results.Ok(new { available = false, accounts = Array.Empty<object>(), reason = "No Marketing account adapter is currently configured. Connect an account through the Integrations module first." }))
+        group.MapGet("/accounts", () => Results.Problem(title: "Marketing account adapter unavailable", detail: "Use the existing Integrations marketplace for provider connection state. No dedicated Marketing account adapter is configured.", statusCode: StatusCodes.Status501NotImplemented))
             .RequirePermission(PermissionCodes.NalvaView);
         group.MapGet("/reports/performance", () => Results.Problem(
             title: "Performance reporting unavailable",
