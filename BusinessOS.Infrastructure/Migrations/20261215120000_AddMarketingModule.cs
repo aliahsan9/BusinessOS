@@ -6,7 +6,7 @@ namespace BusinessOS.Infrastructure.Migrations;
 
 [DbContext(typeof(BusinessOSDbContext))]
 [Migration("20261215120000_AddMarketingModule")]
-public sealed class AddMarketingModule : Migration
+public sealed partial class AddMarketingModule : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
