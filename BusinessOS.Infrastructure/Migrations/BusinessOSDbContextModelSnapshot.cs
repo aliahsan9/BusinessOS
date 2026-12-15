@@ -28,7 +28,7 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingBrandProfile", b =>
                     b.Property<string>("BusinessName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
                     b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
                     b.Property<string>("Description").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
-                    b.Property<string>("BrandGuidelines").HasMaxLength(8000).HasColumnType("nvarchar(8000)");
+                    b.Property<string>("BrandGuidelines").HasColumnType("nvarchar(max)");
                     b.Property<string>("BrandValues").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
                     b.Property<string>("BrandVoice").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<string>("Industry").HasMaxLength(120).HasColumnType("nvarchar(120)");
