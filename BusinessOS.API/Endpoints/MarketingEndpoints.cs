@@ -1,7 +1,7 @@
 using BusinessOS.API.Authorization;
 using BusinessOS.Application.Common.Authorization;
+using BusinessOS.Application.Common.Interfaces;
 using BusinessOS.Domain.Entities;
-using BusinessOS.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.API.Endpoints;
@@ -17,7 +17,7 @@ public static class MarketingEndpoints
         var group = app.MapGroup("/marketing").WithTags("Marketing")
             .RequireAuthorization().RequireRateLimiting("api");
 
-        group.MapGet("/overview", async (BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/overview", async (IApplicationDbContext db, CancellationToken ct) =>
         {
             var campaigns = db.MarketingCampaigns;
             var content = db.MarketingContents;
@@ -38,14 +38,14 @@ public static class MarketingEndpoints
             });
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapGet("/brand", async (BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/brand", async (IApplicationDbContext db, CancellationToken ct) =>
             Results.Ok(await db.MarketingBrandProfiles.Select(x => new BrandDto(
                 x.Id, x.BusinessName, x.Industry, x.Description, x.TargetAudience, x.BrandVoice,
                 x.BrandValues, x.PreferredLanguage, x.BrandGuidelines, x.LogoAssetReference,
                 x.Website, x.CreatedAt, x.UpdatedAt)).SingleOrDefaultAsync(ct)))
             .RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapPost("/brand", async (BrandWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/brand", async (BrandWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.BusinessName))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["businessName"] = ["Business name is required."] });
@@ -58,7 +58,7 @@ public static class MarketingEndpoints
             return Results.Created("/api/v1/marketing/brand", ToBrand(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPut("/brand", async (BrandWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPut("/brand", async (BrandWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingBrandProfiles.SingleOrDefaultAsync(ct);
             if (row is null) return Results.NotFound();
@@ -70,7 +70,7 @@ public static class MarketingEndpoints
             return Results.Ok(ToBrand(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/campaigns", async (string? status, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/campaigns", async (string? status, IApplicationDbContext db, CancellationToken ct) =>
         {
             var query = db.MarketingCampaigns.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
@@ -78,13 +78,13 @@ public static class MarketingEndpoints
             return Results.Ok(rows.Select(ToCampaign).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapGet("/campaigns/{id:guid}", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/campaigns/{id:guid}", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingCampaigns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
             return row is null ? Results.NotFound() : Results.Ok(ToCampaign(row));
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapPost("/campaigns", async (CampaignWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/campaigns", async (CampaignWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Objective))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title and objective are required."] });
@@ -97,7 +97,7 @@ public static class MarketingEndpoints
             return Results.Created($"/api/v1/marketing/campaigns/{row.Id}", ToCampaign(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPut("/campaigns/{id:guid}", async (Guid id, CampaignWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPut("/campaigns/{id:guid}", async (Guid id, CampaignWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingCampaigns.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -111,7 +111,7 @@ public static class MarketingEndpoints
             return Results.Ok(ToCampaign(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapDelete("/campaigns/{id:guid}", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapDelete("/campaigns/{id:guid}", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingCampaigns.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -121,12 +121,12 @@ public static class MarketingEndpoints
             return Results.NoContent();
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPost("/campaigns/{id:guid}/pause", (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/campaigns/{id:guid}/pause", (Guid id, IApplicationDbContext db, CancellationToken ct) =>
             SetCampaignStatus(id, "Paused", db, ct)).RequirePermission(PermissionCodes.NalvaManage);
-        group.MapPost("/campaigns/{id:guid}/resume", (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/campaigns/{id:guid}/resume", (Guid id, IApplicationDbContext db, CancellationToken ct) =>
             SetCampaignStatus(id, "Active", db, ct)).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/content", async (string? status, Guid? campaignId, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/content", async (string? status, Guid? campaignId, IApplicationDbContext db, CancellationToken ct) =>
         {
             var query = db.MarketingContents.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
@@ -135,13 +135,13 @@ public static class MarketingEndpoints
             return Results.Ok(rows.Select(ToContent).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapGet("/content/{id:guid}", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/content/{id:guid}", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
             return row is null ? Results.NotFound() : Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapPost("/content", async (ContentWriteRequest request, HttpContext http, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content", async (ContentWriteRequest request, HttpContext http, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title and body are required."] });
@@ -158,7 +158,7 @@ public static class MarketingEndpoints
             return Results.Created($"/api/v1/marketing/content/{row.Id}", ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPut("/content/{id:guid}", async (Guid id, ContentWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPut("/content/{id:guid}", async (Guid id, ContentWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -174,9 +174,9 @@ public static class MarketingEndpoints
             return Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPost("/content/{id:guid}/submit", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/submit", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
             await TransitionContent(id, "Draft", "Review", db, ct)).RequirePermission(PermissionCodes.NalvaManage);
-        group.MapPost("/content/{id:guid}/approve", async (Guid id, HttpContext http, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/approve", async (Guid id, HttpContext http, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -186,7 +186,7 @@ public static class MarketingEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaApprove);
-        group.MapPost("/content/{id:guid}/reject", async (Guid id, RejectContentRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/reject", async (Guid id, RejectContentRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -196,7 +196,7 @@ public static class MarketingEndpoints
             return Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaApprove);
 
-        group.MapPost("/content/{id:guid}/schedule", async (Guid id, ScheduleRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/schedule", async (Guid id, ScheduleRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -217,7 +217,7 @@ public static class MarketingEndpoints
             return Results.Ok(new { id = existing.Id, contentItemId = id, runAtUtc = existing.ScheduledAt, status = existing.Status, attempt = existing.AttemptCount, idempotencyKey = existing.IdempotencyKey, lastError = existing.LastError, publishingAvailable = false, message = "Persisted schedule only. No social-platform publisher is configured." });
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPost("/content/{id:guid}/archive", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/archive", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
@@ -227,7 +227,7 @@ public static class MarketingEndpoints
             return Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/calendar", async (DateTimeOffset? from, DateTimeOffset? to, string? view, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/calendar", async (DateTimeOffset? from, DateTimeOffset? to, string? view, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (!from.HasValue || !to.HasValue || to <= from) return Results.BadRequest(new { message = "Valid from and to date range is required." });
             var items = await db.MarketingContents.AsNoTracking()
@@ -236,7 +236,7 @@ public static class MarketingEndpoints
             return Results.Ok(new { from, to, view = view ?? "month", items });
         }).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapPost("/calendar/reschedule", async (RescheduleRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/calendar/reschedule", async (RescheduleRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (request.RunAtUtc <= DateTimeOffset.UtcNow)
                 return Results.BadRequest(new { message = "A future UTC schedule time is required." });
@@ -256,7 +256,7 @@ public static class MarketingEndpoints
             return Results.Ok(new { contentItemId = content.Id, runAtUtc = job.ScheduledAt, status = job.Status, publishingAvailable = false });
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapPost("/content/{id:guid}/cancel-schedule", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/content/{id:guid}/cancel-schedule", async (Guid id, IApplicationDbContext db, CancellationToken ct) =>
         {
             var content = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (content is null) return Results.NotFound();
@@ -270,14 +270,14 @@ public static class MarketingEndpoints
             return Results.Ok(ToContent(content));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/research", async (string? kind, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/research", async (string? kind, IApplicationDbContext db, CancellationToken ct) =>
         {
             var query = db.MarketingResearchReports.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(kind)) query = query.Where(x => x.ResearchType == kind);
             var rows = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
             return Results.Ok(rows.Select(ToResearch).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
-        group.MapPost("/research", async (ResearchWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/research", async (ResearchWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title and findings are required."] });
@@ -287,7 +287,7 @@ public static class MarketingEndpoints
             return Results.Created($"/api/v1/marketing/research/{row.Id}", ToResearch(row));
         }).RequirePermission(PermissionCodes.NalvaManage);
 
-        group.MapGet("/analytics", async (BusinessOSDbContext db, CancellationToken ct) => Results.Ok(new
+        group.MapGet("/analytics", async (IApplicationDbContext db, CancellationToken ct) => Results.Ok(new
         {
             campaignCount = await db.MarketingCampaigns.CountAsync(ct),
             activeCampaignCount = await db.MarketingCampaigns.CountAsync(x => x.Status == "Active", ct),
@@ -301,17 +301,17 @@ public static class MarketingEndpoints
             externalMetrics = new { available = false, reason = "No social-platform analytics provider is configured." }
         })).RequirePermission(PermissionCodes.NalvaView);
 
-        group.MapGet("/policy", async (BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapGet("/policy", async (IApplicationDbContext db, CancellationToken ct) =>
             Results.Ok(await db.MarketingPolicies.AsNoTracking().OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(ct)))
             .RequirePermission(PermissionCodes.NalvaView);
-        group.MapPost("/policy", async (PolicyWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPost("/policy", async (PolicyWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "Policy name is required." });
             if (await db.MarketingPolicies.AnyAsync(ct)) return Results.Conflict(new { message = "A policy already exists. Use PUT to update it." });
             var row = new MarketingPolicy { Name = request.Name.Trim(), Description = request.Description, RulesJson = request.RulesJson ?? "{}", Enabled = request.Enabled };
             db.MarketingPolicies.Add(row); await db.SaveChangesAsync(ct); return Results.Created("/api/v1/marketing/policy", row);
         }).RequirePermission(PermissionCodes.NalvaManage);
-        group.MapPut("/policy", async (PolicyWriteRequest request, BusinessOSDbContext db, CancellationToken ct) =>
+        group.MapPut("/policy", async (PolicyWriteRequest request, IApplicationDbContext db, CancellationToken ct) =>
         {
             var row = await db.MarketingPolicies.OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(ct);
             if (row is null) return Results.NotFound();
@@ -344,7 +344,7 @@ public static class MarketingEndpoints
             .RequirePermission(PermissionCodes.NalvaManage);
     }
 
-    private static async Task<IResult> SetCampaignStatus(Guid id, string status, BusinessOSDbContext db, CancellationToken ct)
+    private static async Task<IResult> SetCampaignStatus(Guid id, string status, IApplicationDbContext db, CancellationToken ct)
     {
         var row = await db.MarketingCampaigns.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (row is null) return Results.NotFound();
@@ -353,7 +353,7 @@ public static class MarketingEndpoints
         return Results.Ok(ToCampaign(row));
     }
 
-    private static async Task<IResult> TransitionContent(Guid id, string expected, string next, BusinessOSDbContext db, CancellationToken ct)
+    private static async Task<IResult> TransitionContent(Guid id, string expected, string next, IApplicationDbContext db, CancellationToken ct)
     {
         var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (row is null) return Results.NotFound();
