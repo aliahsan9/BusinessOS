@@ -1,6 +1,6 @@
 # BusinessOS - Enterprise Multi-Tenant Business Operating System
 
-BusinessOS is a modern, enterprise-grade business management platform built on **.NET 10 Web API**, **Clean Architecture**, **CQRS with MediatR**, **PostgreSQL (EF Core 10)**, **Qdrant Vector Database**, and an **Autonomous AI Agent & RAG Framework**.
+BusinessOS is a modern, enterprise-grade business management platform built on **.NET 10 Web API**, **Clean Architecture**, **CQRS with MediatR**, **Microsoft SQL Server (EF Core 10)**, **Qdrant Vector Database**, and an **Autonomous AI Agent & RAG Framework**.
 
 It provides freelancers, startups, agencies, and enterprises with a unified platform for multi-tenant workspace management, customer CRM, invoicing, procurement, inventory tracking, financial analytics, and AI copilot execution.
 
@@ -27,7 +27,7 @@ graph TD
         
         Infra --> AIAgent[AI Agent & Planner]
         Infra --> QdrantSync[Outbox Vector Sync]
-        Persist --> PostgreSQL[(PostgreSQL Database)]
+        Persist --> Microsoft SQL Server[(Microsoft SQL Server Database)]
     end
 
     AIAgent --> OpenAI[OpenAI API]
@@ -72,7 +72,7 @@ Comprehensive documentation is available inside the [`/docs`](file:///d:/Busines
 
 * **Framework**: .NET 10 SDK Web API
 * **Architecture**: Clean Architecture, Domain-Driven Design, CQRS with MediatR
-* **Persistence**: Entity Framework Core 10, PostgreSQL (`Npgsql`)
+* **Persistence**: Entity Framework Core 10, Microsoft SQL Server (`Npgsql`)
 * **Vector Search**: Qdrant Vector Database (`Qdrant.Client`)
 * **AI Framework**: OpenAI API (`gpt-4o`, `text-embedding-3-small`), Heuristic & LLM Tool Agent
 * **Speech Synthesis**: Microsoft Edge Neural TTS (`EdgeNeuralTtsService`)
@@ -93,7 +93,7 @@ Comprehensive documentation is available inside the [`/docs`](file:///d:/Busines
 
 ### 1. Clone & Set Up Local Infrastructure
 ```bash
-# Start PostgreSQL & Qdrant containers
+# Start Microsoft SQL Server & Qdrant containers
 docker-compose up -d
 ```
 
@@ -115,7 +115,7 @@ The Web API will launch at `https://localhost:7197` (or configured HTTP/HTTPS po
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `ConnectionStrings__DefaultConnection` | Database Connection String | PostgreSQL localhost connection |
+| `ConnectionStrings__DefaultConnection` | Database Connection String | Microsoft SQL Server localhost connection |
 | `Jwt__Key` | JWT HMAC-SHA256 Secret Key | Min 32 character key |
 | `Ai__OpenAiApiKey` | OpenAI Secret API Key | `sk-proj-...` |
 | `Qdrant__Host` | Qdrant DB Host Address | `localhost` |
@@ -125,3 +125,8 @@ The Web API will launch at `https://localhost:7197` (or configured HTTP/HTTPS po
 
 ## 📄 License
 This project is released under the standard repository license. See [LICENSE.txt](file:///d:/Business_OS/BusinessOS/LICENSE.txt) for details.
+
+
+## Marketing module
+
+The tenant-scoped Marketing API, persisted entities, approval workflow, scheduling semantics, supported endpoints, external-provider limitations, and migration instructions are documented in [docs/Marketing.md](docs/Marketing.md). The module is exposed under `/api/v1/marketing` in the v1 Scalar document.

@@ -73,6 +73,12 @@ public interface IApplicationDbContext
     DbSet<PlatformSetting> PlatformSettings { get; }
     DbSet<PlatformAuditLog> PlatformAuditLogs { get; }
     DbSet<StoredFile> StoredFiles { get; }
+    DbSet<MarketingBrandProfile> MarketingBrandProfiles { get; }
+    DbSet<MarketingCampaign> MarketingCampaigns { get; }
+    DbSet<MarketingContent> MarketingContents { get; }
+    DbSet<MarketingPublishJob> MarketingPublishJobs { get; }
+    DbSet<MarketingResearchReport> MarketingResearchReports { get; }
+    DbSet<MarketingPolicy> MarketingPolicies { get; }
     DbSet<Department> Departments { get; }
     DbSet<CompanyTeam> CompanyTeams { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
