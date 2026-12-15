@@ -74,7 +74,8 @@ public static class MarketingEndpoints
         {
             var query = db.MarketingCampaigns.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
-            return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => ToCampaign(x)).ToListAsync(ct));
+            var rows = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+            return Results.Ok(rows.Select(ToCampaign).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
 
         group.MapGet("/campaigns/{id:guid}", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
@@ -130,7 +131,8 @@ public static class MarketingEndpoints
             var query = db.MarketingContents.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
             if (campaignId.HasValue) query = query.Where(x => x.CampaignId == campaignId);
-            return Results.Ok(await query.OrderByDescending(x => x.CreatedAt).Select(x => ToContent(x)).ToListAsync(ct));
+            var rows = await query.OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+            return Results.Ok(rows.Select(ToContent).ToList());
         }).RequirePermission(PermissionCodes.NalvaView);
 
         group.MapGet("/content/{id:guid}", async (Guid id, BusinessOSDbContext db, CancellationToken ct) =>
