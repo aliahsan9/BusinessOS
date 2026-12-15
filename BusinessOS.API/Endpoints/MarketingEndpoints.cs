@@ -168,7 +168,7 @@ public static class MarketingEndpoints
             if (request.CampaignId.HasValue && !await db.MarketingCampaigns.AnyAsync(x => x.Id == request.CampaignId, ct))
                 return Results.BadRequest(new { message = "Campaign does not exist in the current tenant." });
             row.Title = request.Title.Trim(); row.Body = request.Body; row.Channel = request.Platform ?? row.Channel;
-            row.ContentType = request.ContentType ?? row.ContentType; row.CampaignId = request.CampaignId;
+            row.ContentType = request.ContentType ?? row.ContentType; row.CampaignId = request.CampaignId ?? row.CampaignId;
             row.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToContent(row));
@@ -191,8 +191,7 @@ public static class MarketingEndpoints
             var row = await db.MarketingContents.SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Results.NotFound();
             if (row.Status != "Review") return Results.Conflict(new { message = "Only content awaiting review can be rejected." });
-            if (string.IsNullOrWhiteSpace(request.Reason)) return Results.BadRequest(new { message = "A rejection reason is required." });
-            row.Status = "Rejected"; row.RejectionReason = request.Reason.Trim(); row.UpdatedAt = DateTime.UtcNow;
+            row.Status = "Rejected"; row.RejectionReason = string.IsNullOrWhiteSpace(request.Reason) ? "Rejected by reviewer." : request.Reason.Trim(); row.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToContent(row));
         }).RequirePermission(PermissionCodes.NalvaApprove);
