@@ -39,7 +39,6 @@ public sealed class MarketingCampaignConfiguration : IEntityTypeConfiguration<Ma
         builder.Property(x => x.TargetAudience).HasMaxLength(2000);
         builder.Property(x => x.MetadataJson).HasColumnType("nvarchar(max)");
         builder.HasIndex(x => new { x.TenantId, x.Status, x.StartDate });
-        builder.HasOne<MarketingCampaign>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
