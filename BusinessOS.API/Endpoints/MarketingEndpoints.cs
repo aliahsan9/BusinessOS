@@ -247,7 +247,7 @@ public static class MarketingEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Findings))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title and findings are required."] });
-            var row = new MarketingResearchReport { Title = request.Title.Trim(), ResearchType = request.Kind ?? "General", Description = request.Description, Findings = request.Findings, SourceReferencesJson = request.SourcesJson, Status = "Recorded" };
+            var row = new MarketingResearchReport { Title = request.Title.Trim(), ResearchType = request.Kind ?? "General", Description = request.Description, Findings = request.Body, SourceReferencesJson = request.SourcesJson, Status = "Recorded" };
             db.MarketingResearchReports.Add(row);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/v1/marketing/research/{row.Id}", row);
@@ -282,7 +282,7 @@ public static class MarketingEndpoints
             var row = await db.MarketingPolicies.OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(ct);
             if (row is null) return Results.NotFound();
             if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "Policy name is required." });
-            row.Name = request.Name.Trim(); row.Description = request.Description; row.RulesJson = request.RulesJson ?? "{}"; row.Enabled = request.Enabled; row.UpdatedAt = DateTime.UtcNow;
+            row.Name = request.Name.Trim(); row.Description = request.BrandDescription; row.RulesJson = request.RulesJson ?? "{}"; row.Enabled = request.Enabled; row.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct); return Results.Ok(row);
         }).RequirePermission(PermissionCodes.NalvaManage);
 
@@ -335,7 +335,7 @@ public static class MarketingEndpoints
         row.Industry = request.Industry; row.Website = request.Website; row.BrandVoice = request.BrandVoice;
         row.TargetAudience = request.TargetAudience; row.BrandValues = request.BrandValues;
         row.PreferredLanguage = request.PreferredLanguage; row.BrandGuidelines = request.BrandGuidelines;
-        row.LogoAssetReference = request.LogoAssetReference;
+        row.LogoAssetReference = request.LogoUrl;
     }
 
     private static BrandDto ToBrand(MarketingBrandProfile x) => new(x.Id, x.BusinessName, x.Industry, x.Description, x.TargetAudience, x.BrandVoice, x.BrandValues, x.PreferredLanguage, x.BrandGuidelines, x.LogoAssetReference, x.Website, x.CreatedAt, x.UpdatedAt);
@@ -343,12 +343,12 @@ public static class MarketingEndpoints
     private static object ToContent(MarketingContent x) => new { id = x.Id, campaignId = x.CampaignId, title = x.Title, body = x.Body, platform = x.Channel, contentType = x.ContentType, approvalStatus = x.Status, scheduledPublishAt = x.ScheduledAt, suggestedPublishAt = x.ScheduledAt, approvedAt = x.ApprovedAt, rejectedReason = x.RejectionReason, createdAt = x.CreatedAt };
 
     private sealed record BrandDto(Guid Id, string BusinessName, string? Industry, string? BrandDescription, string? TargetAudience, string? BrandVoice, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl, string? Website, DateTime CreatedAt, DateTime? UpdatedAt);
-    private sealed record BrandWriteRequest(string BusinessName, string? Description, string? Industry, string? Website, string? BrandVoice, string? TargetAudience, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoAssetReference);
+    private sealed record BrandWriteRequest(string BusinessName, string? BrandDescription, string? Industry, string? Website, string? BrandVoice, string? TargetAudience, string? BrandValues, string? PreferredLanguage, string? BrandGuidelines, string? LogoUrl);
     private sealed record CampaignWriteRequest(string Title, string Objective, string? TargetAudience, string? StrategyBody, DateTimeOffset? StartDate, DateTimeOffset? EndDate, decimal? Budget, string? Channel, string? Status);
     private sealed record ContentWriteRequest(string Title, string Body, string? Platform, string? ContentType, Guid? CampaignId);
     private sealed record RejectContentRequest(string Reason);
     private sealed record ScheduleRequest(DateTimeOffset? RunAtUtc, string? IdempotencyKey);
-    private sealed record ResearchWriteRequest(string Title, string? Kind, string? Description, string Findings, string? SourcesJson);
+    private sealed record ResearchWriteRequest(string Title, string? Kind, string? Description, string Body, string? SourcesJson);
     private sealed record PolicyWriteRequest(string Name, string? Description, string? RulesJson, bool Enabled = true);
 
     private static void ApplyCampaign(MarketingCampaign row, CampaignWriteRequest request)
