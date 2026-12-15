@@ -347,3 +347,17 @@ The two repositories are designed to work together: the Angular application comm
 To explore, run, or contribute to the frontend, visit the **BusinessOS_UI** repository:
 
 **https://github.com/aliahsan9/BusinessOS_UI**
+---
+
+## Marketing Module
+
+The backend includes a tenant-scoped Marketing API for brand profiles, campaigns, content workflows, approval, scheduling, research notes, policy metadata, and operational analytics.
+
+- **API base:** `/api/v1/marketing`
+- **Persistence:** SQL Server through the existing EF Core `BusinessOSDbContext`.
+- **Security:** JWT authentication, existing Nalva permissions, and tenant-scoped query filters.
+- **Workflow:** draft → review → approved → locally scheduled.
+- **Provider limitations:** scheduling currently persists a local job only. Social-platform publishing, provider account discovery, external performance metrics, and marketing asset adapters are not represented as implemented capabilities.
+
+See [Marketing module documentation](docs/Marketing.md) for endpoints, migration instructions, authorization, and current limitations.
+
