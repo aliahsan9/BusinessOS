@@ -70,6 +70,7 @@ public sealed class AddMarketingModule : Migration
                 [IsDeleted] bit NOT NULL CONSTRAINT [DF_MarketingContents_IsDeleted] DEFAULT 0,
                 CONSTRAINT [FK_MarketingContents_MarketingCampaigns_CampaignId] FOREIGN KEY ([CampaignId]) REFERENCES [MarketingCampaigns]([Id]) ON DELETE NO ACTION
             );
+            CREATE INDEX [IX_MarketingContents_CampaignId] ON [MarketingContents]([CampaignId]);
             CREATE INDEX [IX_MarketingContents_TenantId_Status_CreatedAt] ON [MarketingContents]([TenantId],[Status],[CreatedAt]);
             CREATE INDEX [IX_MarketingContents_TenantId_ScheduledAt] ON [MarketingContents]([TenantId],[ScheduledAt]);
 
@@ -89,6 +90,7 @@ public sealed class AddMarketingModule : Migration
                 [IsDeleted] bit NOT NULL CONSTRAINT [DF_MarketingPublishJobs_IsDeleted] DEFAULT 0,
                 CONSTRAINT [FK_MarketingPublishJobs_MarketingContents_ContentId] FOREIGN KEY ([ContentId]) REFERENCES [MarketingContents]([Id]) ON DELETE NO ACTION
             );
+            CREATE INDEX [IX_MarketingPublishJobs_ContentId] ON [MarketingPublishJobs]([ContentId]);
             CREATE UNIQUE INDEX [IX_MarketingPublishJobs_TenantId_IdempotencyKey] ON [MarketingPublishJobs]([TenantId],[IdempotencyKey]);
             CREATE INDEX [IX_MarketingPublishJobs_TenantId_Status_ScheduledAt] ON [MarketingPublishJobs]([TenantId],[Status],[ScheduledAt]);
 
