@@ -319,7 +319,7 @@ public static class MarketingEndpoints
             var row = await db.MarketingPolicies.OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(ct);
             if (row is null) return Results.NotFound();
             if (string.IsNullOrWhiteSpace(request.Name)) return Results.BadRequest(new { message = "Policy name is required." });
-            row.Name = request.Name.Trim(); row.Description = request.BrandDescription; row.RulesJson = request.RulesJson ?? "{}"; row.Enabled = request.Enabled; row.UpdatedAt = DateTime.UtcNow;
+            row.Name = request.Name.Trim(); row.Description = request.Description; row.RulesJson = request.RulesJson ?? "{}"; row.Enabled = request.Enabled; row.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct); return Results.Ok(row);
         }).RequirePermission(PermissionCodes.NalvaManage);
 
@@ -368,7 +368,7 @@ public static class MarketingEndpoints
 
     private static void ApplyBrand(MarketingBrandProfile row, BrandWriteRequest request)
     {
-        row.BusinessName = request.BusinessName.Trim(); row.Description = request.Description;
+        row.BusinessName = request.BusinessName.Trim(); row.Description = request.BrandDescription;
         row.Industry = request.Industry; row.Website = request.Website; row.BrandVoice = request.BrandVoice;
         row.TargetAudience = request.TargetAudience; row.BrandValues = request.BrandValues;
         row.PreferredLanguage = request.PreferredLanguage; row.BrandGuidelines = request.BrandGuidelines;
