@@ -93,6 +93,12 @@ public partial class BusinessOSDbContext
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
     public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<MarketingBrandProfile> MarketingBrandProfiles => Set<MarketingBrandProfile>();
+    public DbSet<MarketingCampaign> MarketingCampaigns => Set<MarketingCampaign>();
+    public DbSet<MarketingContent> MarketingContents => Set<MarketingContent>();
+    public DbSet<MarketingPublishJob> MarketingPublishJobs => Set<MarketingPublishJob>();
+    public DbSet<MarketingResearchReport> MarketingResearchReports => Set<MarketingResearchReport>();
+    public DbSet<MarketingPolicy> MarketingPolicies => Set<MarketingPolicy>();
 
     /// <summary>
     /// Allows an authorized company switch to change the active company on the user account.
@@ -280,6 +286,13 @@ public partial class BusinessOSDbContext
     private void ConfigureGlobalQueryFilters(ModelBuilder builder)
     {
         // Tenant + Soft Delete safe filter pattern
+
+        builder.Entity<MarketingBrandProfile>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
+        builder.Entity<MarketingCampaign>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
+        builder.Entity<MarketingContent>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
+        builder.Entity<MarketingPublishJob>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
+        builder.Entity<MarketingResearchReport>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
+        builder.Entity<MarketingPolicy>().HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
 
         builder.Entity<Product>()
             .HasQueryFilter(x => x.TenantId == _tenantId && !x.IsDeleted);
