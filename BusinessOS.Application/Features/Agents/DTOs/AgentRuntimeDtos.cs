@@ -86,6 +86,17 @@ public sealed class AgentActionLogEntry
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
     public AiCopilotIntent Intent { get; init; }
     public string? ToolName { get; init; }
+
+    /// <summary>
+    /// Tools used when one entry covers several calls, such as an answer from the model loop.
+    /// </summary>
+    public IReadOnlyList<string>? ToolsUsed { get; init; }
+
+    /// <summary>
+    /// Total tokens, or null when the provider did not report usage.
+    /// </summary>
+    public int? TokenUsage { get; init; }
+
     public long ExecutionTimeMs { get; init; }
     public bool Success { get; init; }
     public string? FailureReason { get; init; }

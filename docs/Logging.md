@@ -52,6 +52,13 @@ Tracks security and permission modifications:
 * `TargetUserId` / `TargetRoleId`.
 * `PerformedByUserId`.
 
+### 3. `AiCopilotAuditLog`
+Tracks copilot requests, agent tool calls and answers from the model loop:
+* `TraceId`: W3C trace id shared by the rows of one request. `AgentWorkflowRun` stores the id of the request that created it. Null when there is no trace.
+* `WorkflowRunId`, `StepKey`: The workflow step the action belonged to, if any.
+* `TokenUsage`: Null when the provider did not report usage, or when the row is a tool call.
+* `ErrorMessage`: Stored after credentials are replaced with `[redacted]`.
+
 ---
 
 ## Performance Warning Thresholds (`appsettings.json`)

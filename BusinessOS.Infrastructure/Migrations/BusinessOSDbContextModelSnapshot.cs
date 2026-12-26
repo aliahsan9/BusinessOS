@@ -516,6 +516,10 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -688,6 +692,10 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
                     b.Property<Guid?>("SessionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("StepKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<bool>("Success")
                         .HasColumnType("bit");
 
@@ -700,6 +708,10 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
                     b.Property<string>("ToolsUsedJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -711,6 +723,9 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
                     b.Property<string>("UserMessage")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("WorkflowRunId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 

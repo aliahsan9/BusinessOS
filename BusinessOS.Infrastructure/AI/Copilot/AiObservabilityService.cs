@@ -32,6 +32,8 @@ public sealed class AiObservabilityService : IAiObservabilityService
         int? tokenUsage,
         bool success,
         string? errorMessage,
+        Guid? workflowRunId = null,
+        string? stepKey = null,
         CancellationToken cancellationToken = default)
     {
         var tenantId = _currentUser.TenantId;
@@ -45,6 +47,9 @@ public sealed class AiObservabilityService : IAiObservabilityService
             TenantId = tenantId.Value,
             UserId = userId,
             SessionId = sessionId,
+            TraceId = AuditFields.CurrentTraceId(),
+            WorkflowRunId = workflowRunId,
+            StepKey = stepKey,
             Intent = intent.ToString(),
             UserMessage = userMessage?.Length > 2000 ? userMessage[..2000] : userMessage,
             ToolsUsedJson = JsonSerializer.Serialize(toolsUsed, JsonOptions),
@@ -52,7 +57,7 @@ public sealed class AiObservabilityService : IAiObservabilityService
             ExecutionTimeMs = executionTimeMs,
             TokenUsage = tokenUsage,
             Success = success,
-            ErrorMessage = errorMessage
+            ErrorMessage = AuditFields.SafeError(errorMessage)
         });
 
         await _context.SaveChangesAsync(cancellationToken);

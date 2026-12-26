@@ -28,6 +28,11 @@ public class AgentWorkflowRun : AuditableEntity
     public Guid? SessionId { get; set; }
 
     /// <summary>
+    /// Optional W3C trace identifier of the request that created this workflow run.
+    /// </summary>
+    public string? TraceId { get; set; }
+
+    /// <summary>
     /// Machine key of the AI agent executing this workflow. References <see cref="AgentProfile.Key"/>.
     /// </summary>
     public string AgentKey { get; set; } = default!;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -35,6 +36,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
     private readonly ICurrentUserService _currentUser;
     private readonly ISaleOrderDraftService _saleDrafts;
     private readonly SophiaModelToolLoop _modelLoop;
+    private readonly IAgentActionLogger _actionLogger;
     private readonly IApplicationDbContext _db;
     private readonly ILogger<AgentRuntimeOrchestrator> _logger;
 
@@ -51,6 +53,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
         ICurrentUserService currentUser,
         ISaleOrderDraftService saleDrafts,
         SophiaModelToolLoop modelLoop,
+        IAgentActionLogger actionLogger,
         IApplicationDbContext db,
         ILogger<AgentRuntimeOrchestrator> logger)
     {
@@ -66,6 +69,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
         _currentUser = currentUser;
         _saleDrafts = saleDrafts;
         _modelLoop = modelLoop;
+        _actionLogger = actionLogger;
         _db = db;
         _logger = logger;
     }
@@ -223,6 +227,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             && intent.Intent is not (AiCopilotIntent.ActionCreate or AiCopilotIntent.Workflow or AiCopilotIntent.ReportGeneration or AiCopilotIntent.Onboarding)
             && !intent.SuggestedTools.Any(AiToolSafetyGate.IsMutating))
         {
+            var modelTimer = Stopwatch.StartNew();
             var model = await _modelLoop.TryAnswerAsync(
                 request.Message,
                 language,
@@ -232,6 +237,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                 cancellationToken,
                 intent,
                 agentKey);
+            modelTimer.Stop();
             var needsData = intent.SuggestedTools.Count > 0;
             if (model is not null
                 && (model.ProviderError
@@ -253,6 +259,17 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                     updatePendingAction: abandonPending,
                     pendingActionJson: null,
                     preferredLanguage: language);
+
+                await _actionLogger.LogAsync(new AgentActionLogEntry
+                {
+                    Intent = intent.Intent,
+                    ToolsUsed = model.ToolsUsed,
+                    TokenUsage = model.TokenUsage,
+                    ExecutionTimeMs = modelTimer.ElapsedMilliseconds,
+                    Success = !model.ProviderError,
+                    FailureReason = model.ProviderError ? model.Reply : null,
+                    SessionId = sessionId
+                }, cancellationToken);
 
                 var modelResponse = BuildResponse(
                     persona,
