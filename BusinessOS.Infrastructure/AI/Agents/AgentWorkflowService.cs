@@ -42,6 +42,7 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
             TenantId = tenantId,
             UserId = userId,
             SessionId = sessionId,
+            TraceId = AuditFields.CurrentTraceId(),
             AgentKey = plan.AgentKey,
             Title = plan.Title,
             Status = AgentWorkflowStatus.Pending,
@@ -202,14 +203,15 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
     {
         var run = await LoadTrackedAsync(workflowId, cancellationToken);
         var step = FindStep(run, stepKey);
+        var safeError = AuditFields.SafeError(errorMessage);
 
         step.Status = AgentWorkflowStepStatus.Failed;
         step.CompletedAt = DateTime.UtcNow;
-        step.Message = errorMessage;
+        step.Message = safeError;
         run.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
-        _logger.LogWarning("Failed workflow {WorkflowId} step {StepKey}: {Error}", workflowId, stepKey, errorMessage);
+        _logger.LogWarning("Failed workflow {WorkflowId} step {StepKey}: {Error}", workflowId, stepKey, safeError);
         return MapStep(step);
     }
 
@@ -259,13 +261,14 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
         CancellationToken cancellationToken = default)
     {
         var run = await LoadTrackedAsync(workflowId, cancellationToken);
+        var safeError = AuditFields.SafeError(errorMessage);
         run.Status = AgentWorkflowStatus.Failed;
         run.CompletedAt = DateTime.UtcNow;
-        run.ErrorMessage = errorMessage;
+        run.ErrorMessage = safeError;
         run.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);
-        _logger.LogWarning("Failed agent workflow {WorkflowId}: {Error}", workflowId, errorMessage);
+        _logger.LogWarning("Failed agent workflow {WorkflowId}: {Error}", workflowId, safeError);
         return Map(run);
     }
 
@@ -277,7 +280,7 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
         var run = await LoadTrackedAsync(workflowId, cancellationToken);
         run.Status = AgentWorkflowStatus.Cancelled;
         run.CompletedAt = DateTime.UtcNow;
-        run.ErrorMessage = reason;
+        run.ErrorMessage = AuditFields.SafeError(reason);
         run.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync(cancellationToken);

@@ -81,6 +81,8 @@ public class AiCopilotAuditLogConfiguration : IEntityTypeConfiguration<AiCopilot
         builder.HasKey(x => x.Id);
         builder.Property(x => x.UserId).HasMaxLength(450).IsRequired();
         builder.Property(x => x.Intent).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.TraceId).HasMaxLength(32);
+        builder.Property(x => x.StepKey).HasMaxLength(100);
         builder.Property(x => x.UserMessage).HasMaxLength(2000);
         builder.Property(x => x.ToolsUsedJson).HasColumnType("nvarchar(max)");
         builder.Property(x => x.RetrievedDocumentsJson).HasColumnType("nvarchar(max)");

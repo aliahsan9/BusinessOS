@@ -26,6 +26,21 @@ public class AiCopilotAuditLog : AuditableEntity
     public Guid? SessionId { get; set; }
 
     /// <summary>
+    /// Optional W3C trace identifier shared by every row written during the same request.
+    /// </summary>
+    public string? TraceId { get; set; }
+
+    /// <summary>
+    /// Optional identifier of the <see cref="AgentWorkflowRun"/> this action belonged to.
+    /// </summary>
+    public Guid? WorkflowRunId { get; set; }
+
+    /// <summary>
+    /// Optional key of the <see cref="AgentWorkflowStep"/> this action belonged to.
+    /// </summary>
+    public string? StepKey { get; set; }
+
+    /// <summary>
     /// Classified intent label for the user's request. Required.
     /// </summary>
     public string Intent { get; set; } = default!;

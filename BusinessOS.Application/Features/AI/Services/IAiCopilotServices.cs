@@ -146,6 +146,8 @@ public interface IAiObservabilityService
         int? tokenUsage,
         bool success,
         string? errorMessage,
+        Guid? workflowRunId = null,
+        string? stepKey = null,
         CancellationToken cancellationToken = default);
 
     Task<AiDiagnosticsSummaryDto> GetDiagnosticsAsync(

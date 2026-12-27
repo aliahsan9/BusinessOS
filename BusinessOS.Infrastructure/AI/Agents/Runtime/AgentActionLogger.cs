@@ -29,7 +29,7 @@ public sealed class AgentActionLogger : IAgentActionLogger
             entry.ExecutionTimeMs,
             entry.WorkflowId,
             entry.StepKey,
-            entry.FailureReason);
+            AuditFields.SafeError(entry.FailureReason));
 
         try
         {
@@ -37,12 +37,14 @@ public sealed class AgentActionLogger : IAgentActionLogger
                 entry.SessionId,
                 entry.Intent,
                 entry.ToolName,
-                entry.ToolName is null ? [] : [entry.ToolName],
+                entry.ToolsUsed ?? (entry.ToolName is null ? [] : [entry.ToolName]),
                 [],
                 (int)entry.ExecutionTimeMs,
-                null,
+                entry.TokenUsage,
                 entry.Success,
                 entry.FailureReason,
+                entry.WorkflowId,
+                entry.StepKey,
                 cancellationToken);
         }
         catch (Exception ex)

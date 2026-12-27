@@ -49,6 +49,7 @@ public class AgentWorkflowRunConfiguration : IEntityTypeConfiguration<AgentWorkf
         builder.Property(x => x.UserId).HasMaxLength(450).IsRequired();
         builder.Property(x => x.AgentKey).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.TraceId).HasMaxLength(32);
         builder.Property(x => x.ProgressJson).HasColumnType("nvarchar(max)");
         builder.Property(x => x.ResultSummary).HasMaxLength(2000);
         builder.Property(x => x.ErrorMessage).HasMaxLength(2000);

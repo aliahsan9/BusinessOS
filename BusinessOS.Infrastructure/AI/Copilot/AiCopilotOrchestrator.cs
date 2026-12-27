@@ -138,7 +138,7 @@ public sealed class AiCopilotOrchestrator : IAiCopilotOrchestrator
         {
             sw.Stop();
             var denied = BuildDeniedResponse(intentResult.Intent, sessionId, permission, sw.ElapsedMilliseconds);
-            await _observability.LogAsync(sessionId, intentResult.Intent, message, [], [], (int)sw.ElapsedMilliseconds, null, false, permission.DenialReason, cancellationToken);
+            await _observability.LogAsync(sessionId, intentResult.Intent, message, [], [], (int)sw.ElapsedMilliseconds, null, false, permission.DenialReason, cancellationToken: cancellationToken);
             return new PipelineResult { Response = denied };
         }
 
@@ -604,7 +604,7 @@ public sealed class AiCopilotOrchestrator : IAiCopilotOrchestrator
                 cancellationToken);
         }
 
-        await _observability.LogAsync(sessionId, intent, message, toolsUsed, citations, (int)executionMs, tokenUsage, true, null, cancellationToken);
+        await _observability.LogAsync(sessionId, intent, message, toolsUsed, citations, (int)executionMs, tokenUsage, true, null, cancellationToken: cancellationToken);
 
         string? agentKey = request.AgentKey;
         string? agentDisplayName = null;
