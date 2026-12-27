@@ -403,6 +403,27 @@ public class NalvaWorkforceTests
     }
 
     [Fact]
+    public async Task CompanyEmergencyStop_LeavesApprovalPendingUntilTheStopIsCleared()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("sales");
+        var waiting = await harness.Engine.ExecuteAsync(new NalvaExecuteRequest
+        {
+            AgentKey = "sales",
+            Objective = "Send the outreach.",
+            Tools = ["SendExternalEmail"],
+            ArgumentsJson = "{\"body\":\"Hello\"}"
+        });
+
+        await harness.Service.SaveSettingsAsync(new NalvaSettingsWriteRequest { EmergencyStopEnabled = true });
+
+        var act = () => harness.Service.DecideApprovalAsync(waiting.ApprovalId!.Value, "approve", "approved");
+        await act.Should().ThrowAsync<ConflictException>().WithMessage("*emergency stop is active*");
+        harness.Db.NalvaApprovals.Single().Status.Should().Be(NalvaStatuses.Pending);
+        harness.Db.NalvaWorkItems.Count(x => x.Kind == "Email" && x.Status == "Sent").Should().Be(0);
+    }
+
+    [Fact]
     public async Task CompanyEmergencyStop_PausesQueuedTasksAndRequestsCancellationOfRunningExecutions()
     {
         var harness = Harness.Open();
