@@ -11,6 +11,7 @@ public static class NalvaEndpoints
         var group = app.MapGroup("/nalva").WithTags("Nalva.ai").RequireAuthorization().RequireRateLimiting("api");
 
         group.MapGet("/overview", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetOverviewAsync(ct)));
+        group.MapGet("/workforce/board", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetWorkforceBoardAsync(ct)));
         group.MapGet("/marketplace", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetMarketplaceAsync(ct)));
         group.MapGet("/agents", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetMyAgentsAsync(ct)));
         group.MapGet("/agents/{key}", async (string key, INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetAgentAsync(key, ct)));
