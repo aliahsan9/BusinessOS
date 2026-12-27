@@ -322,8 +322,9 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
                 errorClass = NalvaErrorClass.Permanent;
                 break;
             }
-            if (execution.CancelRequested)
+            if (execution.CancelRequested || await IsExecutionCancellationRequestedAsync(execution.Id, cancellationToken))
             {
+                execution.CancelRequested = true;
                 execution.Status = NalvaStatuses.Cancelled;
                 error = "Execution cancellation was requested. Remaining tool calls were not started.";
                 errorClass = NalvaErrorClass.Permanent;
@@ -632,6 +633,9 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
 
     private Task<bool> IsCompanyEmergencyStoppedAsync(CancellationToken ct) =>
         _db.NalvaCompanySettings.AsNoTracking().AnyAsync(x => x.EmergencyStopEnabled, ct);
+
+    private Task<bool> IsExecutionCancellationRequestedAsync(Guid executionId, CancellationToken ct) =>
+        _db.NalvaExecutions.AsNoTracking().AnyAsync(x => x.Id == executionId && x.CancelRequested, ct);
 
     private async Task<bool> CallerHasAsync(string permission, string? initiatorUserId, CancellationToken ct)
     {
