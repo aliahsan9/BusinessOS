@@ -10,6 +10,7 @@ using BusinessOS.Infrastructure.Data;
 using BusinessOS.Infrastructure.Services;
 using BusinessOS.UnitTests.Common;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -305,6 +306,76 @@ public class NalvaWorkforceTests
     }
 
     [Fact]
+    public async Task Execution_RechecksPersistedCancellationBeforeStartingTheNextTool()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("ceo");
+
+        var calls = 0;
+        var gateway = new Mock<INalvaToolGateway>();
+        gateway
+            .Setup(x => x.ExecuteAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                string toolName,
+                string argsJson,
+                string agentKey,
+                Guid executionId,
+                string delegationChain,
+                int depth,
+                bool approvalGranted,
+                CancellationToken ct) =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    // Simulate the settings request updating the execution from another request scope
+                    // while the first tool call is in flight.
+                    await using var otherDb = TenantDatabase.Open(
+                        tenantId: harness.TenantId,
+                        name: harness.DatabaseName).Context;
+                    var running = await otherDb.NalvaExecutions.FirstAsync(x => x.Id == executionId, ct);
+                    running.CancelRequested = true;
+                    await otherDb.SaveChangesAsync(ct);
+                }
+
+                return new NalvaToolOutcome
+                {
+                    Success = true,
+                    Summary = "Read-only test result."
+                };
+            });
+
+        var engine = new NalvaExecutionEngine(
+            harness.Db,
+            harness.TenantProvider,
+            harness.CurrentUser,
+            gateway.Object,
+            new SilentModel(),
+            NullLogger<NalvaExecutionEngine>.Instance);
+
+        var result = await engine.ExecuteAsync(new NalvaExecuteRequest
+        {
+            AgentKey = "ceo",
+            Objective = "Read the company overview and business KPIs.",
+            Tools = ["GetCompanyOverview", "GetBusinessKPIs"]
+        });
+
+        result.Status.Should().Be(NalvaStatuses.Cancelled);
+        calls.Should().Be(1);
+        var stored = await harness.Db.NalvaExecutions.SingleAsync(x => x.Id == result.ExecutionId);
+        stored.ToolCallCount.Should().Be(1);
+        stored.CancelRequested.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CompanyEmergencyStop_BlocksNewExecutionsAndWritesAnAuditRecord()
     {
         var harness = Harness.Open();
@@ -369,10 +440,15 @@ public class NalvaWorkforceTests
         public required BusinessOSDbContext Db { get; init; }
         public required NalvaWorkforceService Service { get; init; }
         public required NalvaExecutionEngine Engine { get; init; }
+        public required Guid TenantId { get; init; }
+        public required string DatabaseName { get; init; }
+        public required ITenantProvider TenantProvider { get; init; }
+        public required ICurrentUserService CurrentUser { get; init; }
 
         public static Harness Open(string? database = null, bool allow = true, string[]? granted = null)
         {
-            var (db, _, provider) = TenantDatabase.Open(name: database);
+            var databaseName = database ?? Guid.NewGuid().ToString();
+            var (db, tenantId, provider) = TenantDatabase.Open(tenantId: null, name: databaseName);
             var user = new Mock<ICurrentUserService>();
             user.SetupGet(x => x.UserId).Returns("user-1");
             user.SetupGet(x => x.TenantId).Returns(provider.TenantId);
@@ -380,7 +456,16 @@ public class NalvaWorkforceTests
             var gateway = new NalvaToolGateway(db, provider, new CrmOperationsService(db, user.Object));
             var engine = new NalvaExecutionEngine(db, provider, user.Object, gateway, new SilentModel(), NullLogger<NalvaExecutionEngine>.Instance);
             var service = new NalvaWorkforceService(db, user.Object, engine, new NalvaWorkflowEngine(db, engine));
-            return new Harness { Db = db, Service = service, Engine = engine };
+            return new Harness
+            {
+                Db = db,
+                Service = service,
+                Engine = engine,
+                TenantId = tenantId,
+                DatabaseName = databaseName,
+                TenantProvider = provider,
+                CurrentUser = user.Object
+            };
         }
     }
 
