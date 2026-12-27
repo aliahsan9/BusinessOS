@@ -83,6 +83,8 @@ The `/agents` and `/nalva` systems are distinct execution surfaces with overlapp
 6. Ensure provider secrets are stored server-side and never included in prompts, browser configuration, logs, traces, or tool output.
 7. A cancellation signal cannot roll back an external request already accepted by a provider. Report this limit honestly and make outbound operations idempotent where the provider supports it.
 
+7. The frontend clean-install CI run reported **83 npm dependency advisories** in the lockfile (4 low, 32 moderate, 40 high, 7 critical). This is an advisory count, not a determination that all findings are exploitable in production. Triage with `npm audit --json`, map direct versus transitive dependencies, review fix availability and semver impact, then update dependencies in a dedicated PR. Do not apply a blanket `npm audit fix --force` as part of unrelated workforce work.
+
 ## 5. Prioritized implementation roadmap
 
 The order below aims to reduce the risk of businesses relying on automation before it can be controlled and recovered.
