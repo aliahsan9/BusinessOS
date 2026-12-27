@@ -52,6 +52,8 @@ The following areas are represented in the GitHub roadmap and should be treated 
 4. Finance and receivables.
 5. Founder command center, calendar, mobile experience, and search.
 
+**Autonomy/emergency-stop status:** a tenant-wide emergency stop is now available through company AI settings. It blocks new runs, pauses queued tasks, requests cancellation for running executions, and stops later tool calls at execution boundaries. Per-agent autonomy modes, transaction-specific policy limits, and interruption of a provider call already in progress remain planned work under #43.
+
 ## Definition of implemented
 
 A roadmap item should only be moved to implemented after:

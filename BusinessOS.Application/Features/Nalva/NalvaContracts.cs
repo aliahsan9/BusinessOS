@@ -127,6 +127,7 @@ public sealed class NalvaSettingsWriteRequest
     public int? DailyExecutionLimit { get; set; }
     public int? AlertThresholdPercent { get; set; }
     public int? AutonomyCeiling { get; set; }
+    public bool? EmergencyStopEnabled { get; set; }
 }
 
 public sealed class NalvaApprovalDecisionRequest
@@ -373,7 +374,8 @@ public sealed record NalvaSettingsDto(
     int AutonomyCeiling,
     int TokensUsedThisMonth,
     decimal EstimatedSpendThisMonthUsd,
-    string PricingVersion);
+    string PricingVersion,
+    bool EmergencyStopEnabled = false);
 
 public sealed record NalvaModelDto(
     string Model,

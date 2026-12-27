@@ -4,6 +4,7 @@ using BusinessOS.Application.Common.Interfaces;
 using BusinessOS.Application.Features.AI.DTOs;
 using BusinessOS.Application.Features.AI.Services;
 using BusinessOS.Application.Features.Nalva;
+using BusinessOS.Domain.Entities;
 using BusinessOS.Infrastructure.AI.Nalva;
 using BusinessOS.Infrastructure.Data;
 using BusinessOS.Infrastructure.Services;
@@ -301,6 +302,66 @@ public class NalvaWorkforceTests
         result.Status.Should().Be(NalvaStatuses.Failed);
         result.Error.Should().Contain("Lead.Manage");
         harness.Db.Leads.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CompanyEmergencyStop_BlocksNewExecutionsAndWritesAnAuditRecord()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("sales");
+
+        var settings = await harness.Service.SaveSettingsAsync(
+            new NalvaSettingsWriteRequest { EmergencyStopEnabled = true });
+
+        settings.EmergencyStopEnabled.Should().BeTrue();
+        var act = () => harness.Engine.ExecuteAsync(new NalvaExecuteRequest
+        {
+            AgentKey = "sales",
+            Objective = "Review today's sales."
+        });
+
+        await act.Should().ThrowAsync<ConflictException>()
+            .WithMessage("*emergency stop is active*");
+        harness.Db.NalvaExecutions.Should().BeEmpty();
+
+        var audit = harness.Db.TenantAuditLogs.Single(x => x.Action == "NalvaEmergencyStopEnabled");
+        audit.EntityType.Should().Be(nameof(NalvaCompanySettings));
+        audit.OldValue.Should().Be("false");
+        audit.NewValue.Should().Be("true");
+        audit.ActorUserId.Should().Be("user-1");
+    }
+
+    [Fact]
+    public async Task CompanyEmergencyStop_PausesQueuedTasksAndRequestsCancellationOfRunningExecutions()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("sales");
+        var queued = new NalvaTask
+        {
+            AgentKey = "sales",
+            Objective = "Prepare a sales summary.",
+            Status = NalvaStatuses.Queued
+        };
+        var running = new NalvaExecution
+        {
+            AgentKey = "sales",
+            Objective = "Prepare a campaign.",
+            Status = NalvaStatuses.Running,
+            Model = "gpt-4o-mini",
+            PricingVersion = NalvaLimits.PricingVersion
+        };
+        harness.Db.NalvaTasks.Add(queued);
+        harness.Db.NalvaExecutions.Add(running);
+        await harness.Db.SaveChangesAsync();
+
+        await harness.Service.SaveSettingsAsync(new NalvaSettingsWriteRequest { EmergencyStopEnabled = true });
+
+        queued.Status.Should().Be(NalvaStatuses.Paused);
+        queued.LastError.Should().Contain("emergency stop");
+        running.CancelRequested.Should().BeTrue();
+
+        await harness.Service.SaveSettingsAsync(new NalvaSettingsWriteRequest { EmergencyStopEnabled = false });
+        (await harness.Db.NalvaTasks.FindAsync(queued.Id))!.Status.Should().Be(NalvaStatuses.Paused);
     }
 
     private sealed class Harness
