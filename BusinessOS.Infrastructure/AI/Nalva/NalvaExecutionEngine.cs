@@ -112,8 +112,15 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
         }
         else if (result.Status == NalvaStatuses.Cancelled)
         {
-            task.Status = NalvaStatuses.Paused;
-            task.LastError ??= "The execution was stopped before all planned actions completed.";
+            if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            {
+                task.Status = NalvaStatuses.Paused;
+                task.LastError ??= "The execution was stopped by the company emergency stop.";
+            }
+            else
+            {
+                task.Status = NalvaStatuses.Cancelled;
+            }
         }
         else if (result.Status == NalvaStatuses.Completed)
         {
