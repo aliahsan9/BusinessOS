@@ -59,6 +59,31 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
             settings.CostAlert || (settings.MonthlyBudgetUsd > 0 && spend >= settings.MonthlyBudgetUsd * settings.AlertThresholdPercent / 100m));
     }
 
+    public async Task<NalvaWorkforceBoardDto> GetWorkforceBoardAsync(CancellationToken cancellationToken = default)
+    {
+        Require(PermissionCodes.NalvaView);
+
+        // Keep EF-backed reads sequential: this service shares one scoped DbContext.
+        var overview = await GetOverviewAsync(cancellationToken);
+        var agents = await GetMyAgentsAsync(cancellationToken);
+        var workflows = await GetWorkflowRunsAsync(cancellationToken);
+        var tasks = await GetTasksAsync(null, null, cancellationToken);
+        var approvals = await GetApprovalsAsync(NalvaStatuses.Pending, cancellationToken);
+        var executions = await GetExecutionsAsync(null, null, null, null, cancellationToken);
+
+        return new NalvaWorkforceBoardDto(
+            overview,
+            agents,
+            workflows.Where(x => string.Equals(x.Status, "Running", StringComparison.OrdinalIgnoreCase)).ToArray(),
+            workflows.Take(10).ToArray(),
+            tasks.Where(x => x.Status is "Failed" or "Blocked" or "DeadLetter").Take(10).ToArray(),
+            approvals,
+            executions.Take(10).ToArray(),
+            [],
+            overview.EstimatedCostUsd,
+            overview.CostIsEstimate);
+    }
+
     public async Task<IReadOnlyList<NalvaAgentCardDto>> GetMarketplaceAsync(CancellationToken cancellationToken = default)
     {
         Require(PermissionCodes.NalvaView);
