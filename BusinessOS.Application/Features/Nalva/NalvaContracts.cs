@@ -144,6 +144,7 @@ public sealed class NalvaEventRequest
 public interface INalvaWorkforceService
 {
     Task<NalvaOverviewDto> GetOverviewAsync(CancellationToken cancellationToken = default);
+    Task<NalvaWorkforceBoardDto> GetWorkforceBoardAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NalvaAgentCardDto>> GetMarketplaceAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NalvaAgentCardDto>> GetMyAgentsAsync(CancellationToken cancellationToken = default);
     Task<NalvaAgentDetailDto> GetAgentAsync(string key, CancellationToken cancellationToken = default);
@@ -383,3 +384,15 @@ public sealed record NalvaModelDto(
     bool SupportsTools,
     string PricingVersion,
     bool IsDefault);
+
+public sealed record NalvaWorkforceBoardDto(
+    NalvaOverviewDto Overview,
+    IReadOnlyList<NalvaAgentCardDto> Agents,
+    IReadOnlyList<NalvaWorkflowRunDto> ActiveWorkflows,
+    IReadOnlyList<NalvaWorkflowRunDto> RecentWorkflows,
+    IReadOnlyList<NalvaTaskDto> FailedOrBlockedTasks,
+    IReadOnlyList<NalvaApprovalDto> PendingApprovals,
+    IReadOnlyList<NalvaExecutionDto> RecentExecutions,
+    IReadOnlyList<object> CollaborationWorkflows,
+    decimal EstimatedCostUsdThisMonth,
+    bool CostIsEstimate);
