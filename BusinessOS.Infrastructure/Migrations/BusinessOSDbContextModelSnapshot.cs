@@ -3865,6 +3865,9 @@ modelBuilder.Entity("BusinessOS.Domain.Entities.MarketingResearchReport", b =>
                     b.Property<int>("DailyExecutionLimit")
                         .HasColumnType("int");
 
+                    b.Property<bool>("EmergencyStopEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("DefaultModel")
                         .IsRequired()
                         .HasMaxLength(80)

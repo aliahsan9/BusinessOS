@@ -480,15 +480,37 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
             return new NalvaExecutionResult { ExecutionId = approval.ExecutionId, Status = NalvaStatuses.AwaitingApproval, AgentKey = approval.AgentKey, Summary = approval.ExecutionResult, ApprovalId = approval.Id };
         }
 
+        if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            throw new ConflictException("The company emergency stop is active. This approval remains pending until an owner clears the stop.", "AI_EMERGENCY_STOP");
+
         approval.Status = NalvaStatuses.Approved;
         await _db.SaveChangesAsync(cancellationToken);
         var executionRow = await _db.NalvaExecutions.AsNoTracking().FirstAsync(x => x.Id == approval.ExecutionId, cancellationToken);
-        var result = await _engine.ExecuteAsync(new NalvaExecuteRequest
+        NalvaExecutionResult result;
+        try
         {
-            AgentKey = executionRow.AgentKey,
-            Objective = executionRow.Objective,
-            ApprovedApprovalId = approval.Id
-        }, cancellationToken);
+            result = await _engine.ExecuteAsync(new NalvaExecuteRequest
+            {
+                AgentKey = executionRow.AgentKey,
+                Objective = executionRow.Objective,
+                ApprovedApprovalId = approval.Id
+            }, cancellationToken);
+        }
+        catch (ConflictException)
+        {
+            // The stop may have been enabled by another request between the check and execution.
+            // Restore the approval so the owner can decide again after clearing the stop.
+            if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            {
+                approval.Status = NalvaStatuses.Pending;
+                approval.ApproverUserId = null;
+                approval.DecisionNote = null;
+                approval.DecidedAt = null;
+                approval.ExecutionResult = "Approval remains pending because the company emergency stop is active.";
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            throw;
+        }
         approval.ExecutionResult = result.Summary;
         await _db.SaveChangesAsync(cancellationToken);
         if (executionRow.WorkflowRunId is Guid workflowRunId)
@@ -636,6 +658,43 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
             row.AlertThresholdPercent = Math.Clamp(percent, 1, 100);
         if (request.AutonomyCeiling is int ceiling)
             row.AutonomyCeiling = Math.Clamp(ceiling, 1, 4);
+
+        if (request.EmergencyStopEnabled is bool emergencyStop && row.EmergencyStopEnabled != emergencyStop)
+        {
+            var wasEnabled = row.EmergencyStopEnabled;
+            row.EmergencyStopEnabled = emergencyStop;
+            _db.TenantAuditLogs.Add(new TenantAuditLog
+            {
+                TenantId = row.TenantId,
+                ActorUserId = _user.UserId,
+                Action = emergencyStop ? "NalvaEmergencyStopEnabled" : "NalvaEmergencyStopDisabled",
+                EntityType = nameof(NalvaCompanySettings),
+                OldValue = wasEnabled ? "true" : "false",
+                NewValue = emergencyStop ? "true" : "false",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            if (emergencyStop)
+            {
+                // Keep queued work recoverable. Owners can resume it after the stop is cleared.
+                var queuedTasks = await _db.NalvaTasks
+                    .Where(x => x.Status == NalvaStatuses.Queued)
+                    .ToListAsync(cancellationToken);
+                foreach (var task in queuedTasks)
+                {
+                    task.Status = NalvaStatuses.Paused;
+                    task.LastError = "Paused by the company emergency stop.";
+                }
+
+                // Active executions observe the stop again before each subsequent tool call.
+                var runningExecutions = await _db.NalvaExecutions
+                    .Where(x => x.Status == NalvaStatuses.Running)
+                    .ToListAsync(cancellationToken);
+                foreach (var execution in runningExecutions)
+                    execution.CancelRequested = true;
+            }
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
         return await MapSettingsAsync(row, cancellationToken);
     }
@@ -716,7 +775,7 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
         var month = MonthStart();
         var usage = await _db.NalvaExecutions.AsNoTracking().Where(x => x.StartedAt >= month)
             .Select(x => new { x.InputTokens, x.OutputTokens, x.EstimatedCostUsd }).ToListAsync(ct);
-        return new NalvaSettingsDto(row.DefaultModel, row.EmbeddingModel, row.Temperature, row.MonthlyTokenBudget, row.MonthlyBudgetUsd, row.DailyExecutionLimit, row.AlertThresholdPercent, row.CostAlert, row.AutonomyCeiling, usage.Sum(x => x.InputTokens + x.OutputTokens), usage.Sum(x => x.EstimatedCostUsd), NalvaLimits.PricingVersion);
+        return new NalvaSettingsDto(row.DefaultModel, row.EmbeddingModel, row.Temperature, row.MonthlyTokenBudget, row.MonthlyBudgetUsd, row.DailyExecutionLimit, row.AlertThresholdPercent, row.CostAlert, row.AutonomyCeiling, usage.Sum(x => x.InputTokens + x.OutputTokens), usage.Sum(x => x.EstimatedCostUsd), NalvaLimits.PricingVersion, row.EmergencyStopEnabled);
     }
 
     private async Task<NalvaAgentCardDto> CardAsync(string key, string name, string description, string role, string category, IReadOnlyList<string> responsibilities, bool custom, bool core, NalvaCompanyAgent? row, CancellationToken ct)
@@ -837,6 +896,9 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
         new(row.Id, row.ExecutionId, row.AgentKey, row.Action, row.ToolName, row.Risk, row.ContextJson, row.Status, row.RequestedAt, row.RequestedByUserId, row.ApproverUserId, row.DecidedAt, row.DecisionNote, row.ExecutionResult);
 
     private static DateTime MonthStart() => new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private Task<bool> IsCompanyEmergencyStoppedAsync(CancellationToken ct) =>
+        _db.NalvaCompanySettings.AsNoTracking().AnyAsync(x => x.EmergencyStopEnabled, ct);
 
     private void Require(string permission)
     {

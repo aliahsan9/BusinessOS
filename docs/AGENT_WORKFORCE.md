@@ -74,9 +74,16 @@ Tenant admins can:
 
 Supported language codes for employee defaults include en, ur, ur-Latn, and ar. Conversation-level language selection and voice preferences have their own behavior; see [Navla language and voice](Sophia-Language.md).
 
+## Company emergency stop
+
+The Nalva workforce emergency stop is persisted in company settings and enforced by the `/nalva` execution engine and its task queue. Enabling it prevents new workforce runs, pauses queued tasks, requests cancellation of running executions, and is rechecked before each subsequent tool call. Paused tasks remain paused after the stop is cleared and must be resumed by a user with `Nalva.Manage` permission. It does not disable the separate legacy `/agents` conversational runtime or external systems already processing a request.
+
+A tool call that was already executing when the stop was enabled cannot be rolled back by the application; it may finish within its existing timeout. The engine will not begin the next planned tool call. Do not describe this as transactional rollback or instantaneous cancellation of an external provider request.
+
 ## Contributor rules
 
 - Keep tenant identity derived from authenticated server context.
+- Keep the emergency stop tenant-scoped, permission-gated, audited, and enforced server-side; never rely on the UI toggle alone.
 - Enforce user permissions and employee allowlists in backend code.
 - Classify every new tool; unknown tools must remain fail-closed.
 - Treat writes as explicit proposals/confirmed operations.

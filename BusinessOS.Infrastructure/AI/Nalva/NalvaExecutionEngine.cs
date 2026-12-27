@@ -41,6 +41,18 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
 
     public async Task RunQueuedTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
+        if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+        {
+            await _db.NalvaTasks
+                .Where(x => x.Id == taskId && x.Status == NalvaStatuses.Queued)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.Status, NalvaStatuses.Paused)
+                        .SetProperty(x => x.LastError, "Paused by the company emergency stop."),
+                    cancellationToken);
+            return;
+        }
+
         var claim = Guid.NewGuid();
         var claimed = await _db.NalvaTasks
             .Where(x => x.Id == taskId && x.Status == NalvaStatuses.Queued && (x.NextAttemptAt == null || x.NextAttemptAt <= DateTime.UtcNow))
@@ -74,10 +86,19 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            task.Attempt += 1;
-            task.LastError = NalvaGuard.Clip(ex.Message, 500);
-            task.ErrorClass = NalvaErrorClass.Permanent;
-            task.Status = task.Attempt >= task.MaxAttempts ? NalvaStatuses.DeadLetter : NalvaStatuses.Failed;
+            if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            {
+                task.Status = NalvaStatuses.Paused;
+                task.LastError = "Paused by the company emergency stop.";
+                task.ErrorClass = NalvaErrorClass.Permanent;
+            }
+            else
+            {
+                task.Attempt += 1;
+                task.LastError = NalvaGuard.Clip(ex.Message, 500);
+                task.ErrorClass = NalvaErrorClass.Permanent;
+                task.Status = task.Attempt >= task.MaxAttempts ? NalvaStatuses.DeadLetter : NalvaStatuses.Failed;
+            }
             await _db.SaveChangesAsync(cancellationToken);
             return;
         }
@@ -88,6 +109,18 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
         if (result.Status == NalvaStatuses.AwaitingApproval)
         {
             task.Status = NalvaStatuses.AwaitingApproval;
+        }
+        else if (result.Status == NalvaStatuses.Cancelled)
+        {
+            if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            {
+                task.Status = NalvaStatuses.Paused;
+                task.LastError ??= "The execution was stopped by the company emergency stop.";
+            }
+            else
+            {
+                task.Status = NalvaStatuses.Cancelled;
+            }
         }
         else if (result.Status == NalvaStatuses.Completed)
         {
@@ -149,6 +182,9 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
 
         var definition = Resolve(companyAgent);
         var settings = await _db.NalvaCompanySettings.FirstOrDefaultAsync(cancellationToken);
+        if (settings?.EmergencyStopEnabled == true)
+            throw new ConflictException("The company emergency stop is active. Agent executions cannot start until an owner disables it.", "AI_EMERGENCY_STOP");
+
         var autonomy = Math.Min(companyAgent.AutonomyLevel, settings?.AutonomyCeiling ?? 3);
         var model = companyAgent.Model ?? settings?.DefaultModel ?? definition.DefaultModel;
         if (NalvaModelCatalog.Find(model) is null)
@@ -286,9 +322,20 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
                 errorClass = NalvaErrorClass.Permanent;
                 break;
             }
-            if (execution.CancelRequested)
+            if (execution.CancelRequested || await IsExecutionCancellationRequestedAsync(execution.Id, cancellationToken))
             {
+                execution.CancelRequested = true;
                 execution.Status = NalvaStatuses.Cancelled;
+                error = "Execution cancellation was requested. Remaining tool calls were not started.";
+                errorClass = NalvaErrorClass.Permanent;
+                break;
+            }
+            if (await IsCompanyEmergencyStoppedAsync(cancellationToken))
+            {
+                execution.CancelRequested = true;
+                execution.Status = NalvaStatuses.Cancelled;
+                error = "The company emergency stop was activated. Remaining tool calls were halted.";
+                errorClass = NalvaErrorClass.Permanent;
                 break;
             }
             if (completedTools.Contains(step.Name) && (approval is null || !string.Equals(approval.ToolName, step.Name, StringComparison.OrdinalIgnoreCase)))
@@ -583,6 +630,12 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
             .ToListAsync(ct);
         _db.NalvaMemoryRecords.RemoveRange(stale);
     }
+
+    private Task<bool> IsCompanyEmergencyStoppedAsync(CancellationToken ct) =>
+        _db.NalvaCompanySettings.AsNoTracking().AnyAsync(x => x.EmergencyStopEnabled, ct);
+
+    private Task<bool> IsExecutionCancellationRequestedAsync(Guid executionId, CancellationToken ct) =>
+        _db.NalvaExecutions.AsNoTracking().AnyAsync(x => x.Id == executionId && x.CancelRequested, ct);
 
     private async Task<bool> CallerHasAsync(string permission, string? initiatorUserId, CancellationToken ct)
     {

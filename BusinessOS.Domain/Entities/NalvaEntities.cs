@@ -194,6 +194,9 @@ public class NalvaCompanySettings : AuditableEntity
     public int AlertThresholdPercent { get; set; } = 80;
     public bool CostAlert { get; set; }
     public int AutonomyCeiling { get; set; } = 3;
+
+    /// <summary>When enabled, blocks new agent executions and stops running plans before their next tool call.</summary>
+    public bool EmergencyStopEnabled { get; set; }
 }
 
 public class NalvaWorkItem : AuditableEntity
