@@ -12,6 +12,70 @@ public static class NalvaEndpoints
 
         group.MapGet("/overview", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetOverviewAsync(ct)));
         group.MapGet("/workforce/board", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetWorkforceBoardAsync(ct)));
+        group.MapGet("/workforce/recommendation", async (INalvaWorkforceService service, CancellationToken ct) =>
+        {
+            var board = await service.GetWorkforceBoardAsync(ct);
+            var recommendedAgents = board.Agents.Where(agent => agent.IsCore).ToArray();
+
+            return Results.Ok(new
+            {
+                businessType = "general",
+                packKey = "core-sme",
+                packName = "Core SME workforce",
+                description = "A practical starting workforce built from the core agents available to this company. Activate only the agents your business needs.",
+                agents = board.Agents.Select(agent => new
+                {
+                    agent.Key,
+                    agent.Name,
+                    agent.Role,
+                    agent.Category,
+                    isActive = string.Equals(agent.Status, "Active", StringComparison.OrdinalIgnoreCase),
+                    isRecommended = agent.IsCore
+                }),
+                workflows = Array.Empty<object>(),
+                alreadyActiveAgents = recommendedAgents.Count(agent => string.Equals(agent.Status, "Active", StringComparison.OrdinalIgnoreCase)),
+                recommendedAgentCount = recommendedAgents.Length
+            });
+        });
+        group.MapPost("/workforce/apply", async (NalvaWorkforceApplyRequest request, INalvaWorkforceService service, CancellationToken ct) =>
+        {
+            var board = await service.GetWorkforceBoardAsync(ct);
+            var recommendedAgents = board.Agents.Where(agent => agent.IsCore).ToArray();
+            var selectedKeys = request.OnlyAgentKeys is { Count: > 0 }
+                ? recommendedAgents.Where(agent => request.OnlyAgentKeys.Contains(agent.Key, StringComparer.OrdinalIgnoreCase)).Select(agent => agent.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : recommendedAgents.Select(agent => agent.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var activatedAgents = new List<string>();
+            var skipped = new List<string>();
+
+            if (request.ActivateRecommendedAgents)
+            {
+                foreach (var agent in recommendedAgents.Where(agent => selectedKeys.Contains(agent.Key)))
+                {
+                    if (string.Equals(agent.Status, "Active", StringComparison.OrdinalIgnoreCase))
+                    {
+                        skipped.Add(agent.Key);
+                        continue;
+                    }
+
+                    await service.ActivateAsync(agent.Key, ct);
+                    activatedAgents.Add(agent.Key);
+                }
+            }
+
+            if (request.ActivateRecommendedWorkflows)
+            {
+                skipped.Add("Workflow activation is not included in the core workforce pack.");
+            }
+
+            return Results.Ok(new
+            {
+                packKey = "core-sme",
+                activatedAgents,
+                activatedWorkflows = Array.Empty<string>(),
+                skipped
+            });
+        }).RequirePermission(PermissionCodes.NalvaManage);
         group.MapGet("/marketplace", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetMarketplaceAsync(ct)));
         group.MapGet("/agents", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetMyAgentsAsync(ct)));
         group.MapGet("/agents/{key}", async (string key, INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetAgentAsync(key, ct)));
@@ -49,4 +113,11 @@ public static class NalvaEndpoints
         group.MapPut("/settings", async (NalvaSettingsWriteRequest request, INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.SaveSettingsAsync(request, ct))).RequirePermission(PermissionCodes.NalvaManage);
         group.MapGet("/models", async (INalvaWorkforceService service, CancellationToken ct) => Results.Ok(await service.GetModelsAsync(ct)));
     }
+}
+
+public sealed class NalvaWorkforceApplyRequest
+{
+    public bool ActivateRecommendedAgents { get; set; } = true;
+    public bool ActivateRecommendedWorkflows { get; set; }
+    public List<string>? OnlyAgentKeys { get; set; }
 }
