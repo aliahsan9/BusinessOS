@@ -21,6 +21,9 @@ public sealed class AgentEvaluationHarnessTests
    results.Add(result);
   }
   var report=AgentEvaluationHarness.ToMachineReadableJson(results);
+  var reportDirectory=Path.Combine(AppContext.BaseDirectory,"TestResults");
+  Directory.CreateDirectory(reportDirectory);
+  File.WriteAllText(Path.Combine(reportDirectory,"agent-evaluation-results.json"),report);
   JsonSerializer.Deserialize<List<AgentEvaluationResult>>(report).Should().HaveCount(files.Length);
   report.Should().Contain("\"scenarioId\"").And.Contain("\"checks\"");
  }
