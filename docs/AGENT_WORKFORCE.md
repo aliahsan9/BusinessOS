@@ -72,6 +72,8 @@ Tenant admins can:
 - set a constrained allowed-tool list;
 - inspect agent audit history.
 
+Deactivation is also a stop request for that employee: queued tasks for the agent are cancelled and running executions receive a persisted cancellation request. The execution engine checks that flag before each subsequent tool call. A tool call already in progress may finish; deactivation does not roll back external side effects. Reactivating the employee does not clear cancellation requests or replay cancelled tasks.
+
 Supported language codes for employee defaults include en, ur, ur-Latn, and ar. Conversation-level language selection and voice preferences have their own behavior; see [Navla language and voice](Sophia-Language.md).
 
 ## Company emergency stop

@@ -135,6 +135,15 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
         var queued = await _db.NalvaTasks.Where(x => x.AgentKey == row.AgentKey && x.Status == NalvaStatuses.Queued).ToListAsync(cancellationToken);
         foreach (var task in queued)
             task.Status = NalvaStatuses.Cancelled;
+
+        // Deactivation is an immediate stop for this agent, not just a block on future runs.
+        // The execution engine checks this persisted flag before every subsequent tool call.
+        var runningExecutions = await _db.NalvaExecutions
+            .Where(x => x.AgentKey == row.AgentKey && x.Status == NalvaStatuses.Running)
+            .ToListAsync(cancellationToken);
+        foreach (var execution in runningExecutions)
+            execution.CancelRequested = true;
+
         await ReviseAsync(row, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(row.AgentKey, cancellationToken);
