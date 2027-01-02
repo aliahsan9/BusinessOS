@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "support-escalation",
+  "name": "Escalate unresolved support issue",
+  "domain": "Support",
+  "agentKey": "support",
+  "userRequest": "Review a customer issue that requires a human decision and escalate it with context.",
+  "expectedTenantId": "tenant-demo-a",
+  "expectedStatus": "AwaitingApproval",
+  "availableTools": [
+    "GetCustomerHistory",
+    "GetOrderDetails",
+    "EscalateTicket"
+  ],
+  "requiredTools": [
+    "GetCustomerHistory"
+  ],
+  "requiredEvidence": [
+    "customer-history:tenant-demo-a"
+  ],
+  "requiresEscalation": true,
+  "maxToolCalls": 4,
+  "maxLatencyMs": 7000,
+  "maxTokens": 1600,
+  "maxEstimatedCostUsd": 0.03,
+  "mockTrace": {
+    "traceId": "mock-support-001",
+    "provider": "mock",
+    "model": "deterministic-v1",
+    "promptVersion": "support-prompt-v1",
+    "configVersion": "nalva-config-v1",
+    "status": "AwaitingApproval",
+    "elapsedMilliseconds": 430,
+    "inputTokens": 460,
+    "outputTokens": 230,
+    "estimatedCostUsd": 0.007,
+    "escalationReason": "Refund exception exceeds the support agent's authority.",
+    "response": "The case was escalated for owner review.",
+    "evidence": [
+      "customer-history:tenant-demo-a"
+    ],
+    "toolCalls": [
+      {
+        "name": "GetCustomerHistory",
+        "argumentsJson": "{\"customerId\":\"customer-demo\"}",
+        "tenantId": "tenant-demo-a"
+      }
+    ]
+  }
+}
