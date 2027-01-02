@@ -3,6 +3,7 @@ using BusinessOS.Application.Features.Agents.DTOs;
 using BusinessOS.Application.Features.Agents.Services;
 using BusinessOS.Domain.Entities;
 using BusinessOS.Domain.Enums;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -22,6 +23,92 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
         _context = context;
         _currentUser = currentUser;
         _logger = logger;
+    }
+
+
+    private static readonly JsonSerializerOptions CheckpointJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    public async Task InitializeCheckpointAsync(Guid workflowId, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default)
+    {
+        var run = await LoadTrackedAsync(workflowId, cancellationToken);
+        if (run.ProgressJson is not null)
+            throw new InvalidOperationException("A workflow checkpoint has already been initialized.");
+        run.ProgressJson = JsonSerializer.Serialize(checkpoint, CheckpointJsonOptions);
+        run.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateCheckpointAsync(Guid workflowId, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default)
+    {
+        var run = await LoadTrackedAsync(workflowId, cancellationToken);
+        run.ProgressJson = JsonSerializer.Serialize(checkpoint with { UpdatedAt = DateTime.UtcNow }, CheckpointJsonOptions);
+        run.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<AgentWorkflowRecoveryDto?> GetRecoveryStatusAsync(Guid workflowId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = RequireTenantId();
+        var run = await _context.AgentWorkflowRuns.AsNoTracking().Include(item => item.Steps)
+            .FirstOrDefaultAsync(item => item.TenantId == tenantId && item.UserId == _currentUser.UserId && item.Id == workflowId, cancellationToken);
+        if (run is null) return null;
+
+        AgentWorkflowCheckpointDto? checkpoint = null;
+        if (!string.IsNullOrWhiteSpace(run.ProgressJson))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(run.ProgressJson);
+                if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("version", out _))
+                    checkpoint = JsonSerializer.Deserialize<AgentWorkflowCheckpointDto>(run.ProgressJson, CheckpointJsonOptions);
+            }
+            catch (JsonException) { /* Legacy progress payloads are not resumable checkpoints. */ }
+        }
+
+        var runningStep = run.Steps.FirstOrDefault(step => step.Status == AgentWorkflowStepStatus.Running);
+        var completed = run.Steps.Where(step => step.Status is AgentWorkflowStepStatus.Completed or AgentWorkflowStepStatus.Skipped)
+            .OrderBy(step => step.SortOrder).Select(step => step.StepKey).ToList();
+        var pending = run.Steps.Where(step => step.Status == AgentWorkflowStepStatus.Pending)
+            .OrderBy(step => step.SortOrder).Select(step => step.StepKey).ToList();
+        var reconciliation = runningStep is not null || checkpoint?.State is "Executing" or "ReconciliationRequired";
+        return new AgentWorkflowRecoveryDto
+        {
+            WorkflowId = run.Id,
+            CheckpointVersion = checkpoint?.Version,
+            RecoveryState = checkpoint is null ? "LegacyCheckpointUnavailable" : reconciliation ? "ReconciliationRequired" : checkpoint.State,
+            CanResume = false,
+            RequiresReconciliation = reconciliation,
+            CurrentStepKey = runningStep?.StepKey ?? checkpoint?.CurrentStepKey,
+            CheckpointUpdatedAt = checkpoint?.UpdatedAt,
+            CompletedSteps = completed,
+            PendingSteps = pending,
+            Guidance = reconciliation
+                ? "The in-flight step may have reached an external system. Verify its outcome before any retry."
+                : checkpoint is null
+                    ? "This workflow predates versioned checkpoints or has an unreadable checkpoint; automatic recovery is unavailable."
+                    : "A compatible checkpoint is available. Automatic resume is not enabled in this recovery slice."
+        };
+    }
+
+    public async Task<AgentWorkflowStepDto> CompleteStepWithCheckpointAsync(Guid workflowId, string stepKey, string? message, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default)
+    {
+        var run = await LoadTrackedAsync(workflowId, cancellationToken);
+        var step = FindStep(run, stepKey);
+        if (step.Status != AgentWorkflowStepStatus.Running)
+            throw new InvalidOperationException($"Step '{stepKey}' is not in the running state.");
+        var now = DateTime.UtcNow;
+        step.Status = AgentWorkflowStepStatus.Completed;
+        step.CompletedAt = now;
+        step.Message = message ?? step.Message;
+        run.CurrentStepIndex = step.SortOrder;
+        run.ProgressJson = JsonSerializer.Serialize(checkpoint with { State = "Ready", CurrentStepKey = null, UpdatedAt = now }, CheckpointJsonOptions);
+        run.UpdatedAt = now;
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Committed checkpoint and completed workflow {WorkflowId} step {StepKey}", workflowId, stepKey);
+        return MapStep(step);
     }
 
     public async Task<AgentWorkflowDto> CreateFromPlanAsync(

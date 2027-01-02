@@ -108,3 +108,12 @@ A tool call that was already executing when the stop was enabled cannot be rolle
 ## Agent delegation context boundary
 
 A delegated child receives only the object explicitly supplied in the delegation tool's `context` field. The orchestrator does not forward the parent's complete argument payload to inline child executions or queued child tasks. If no context object is provided, the child receives an empty object. The receiving agent is reloaded and checked against its own active status, tool allowlist, tenant, permissions, autonomy level, and approval rules. Delegation does not transfer the requesting agent's permissions.
+
+
+## Durable workflow checkpoints and recovery diagnostics
+
+Workflow runs created by the employee runtime persist a versioned checkpoint in the existing ProgressJson field. Version 1 records the original request, resolved plan, language/session context, page context, and execution state. A successful step and its updated checkpoint are committed together.
+
+The authenticated, tenant-scoped endpoint GET /api/v1/agents/workflows/{workflowId}/recovery reports completed and pending steps, checkpoint compatibility, and whether an in-flight step needs reconciliation. A step left Running after a process interruption is treated as outcome-unknown: operators must verify the external effect before retrying. This endpoint is diagnostic only and never replays tools.
+
+Legacy progress JSON is reported as unavailable for automatic recovery. This first slice intentionally does not claim automatic resume or exactly-once execution; safe resume requires a later operator-approved execution path with tool-level idempotency/reconciliation guarantees.

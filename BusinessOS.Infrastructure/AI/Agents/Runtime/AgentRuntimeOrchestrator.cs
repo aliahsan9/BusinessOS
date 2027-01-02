@@ -294,6 +294,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
         };
 
         AgentWorkflowDto? workflow = null;
+        AgentWorkflowCheckpointDto? checkpoint = null;
         var toolsUsed = new List<string>();
         var suggestions = new List<AiSuggestionDto>();
         AiActionResultDto? lastAction = null;
@@ -364,6 +365,35 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             var userId = _currentUser.UserId
                 ?? throw new InvalidOperationException("User context is required.");
             workflow = await _workflows.CreateFromPlanAsync(plan, userId, sessionId, cancellationToken);
+            checkpoint = new AgentWorkflowCheckpointDto
+            {
+                OriginalRequest = planMessage,
+                AgentKey = agentKey,
+                Language = language,
+                Intent = intent.Intent,
+                SessionId = sessionId,
+                Request = new AgentChatRequest
+                {
+                    Message = planMessage,
+                    AgentKey = request.AgentKey,
+                    Language = language,
+                    CurrentPage = request.CurrentPage,
+                    SearchQuery = request.SearchQuery,
+                    CustomerId = state.CustomerId,
+                    OrderId = state.OrderId,
+                    InvoiceId = state.InvoiceId,
+                    ProjectId = request.ProjectId,
+                    SessionId = sessionId,
+                    ConversationId = sessionId,
+                    ClientRequestId = request.ClientRequestId,
+                    PreferEmployeeTone = request.PreferEmployeeTone,
+                    Stream = request.Stream
+                },
+                Page = page,
+                Plan = plan,
+                ExecutionState = state
+            };
+            await _workflows.InitializeCheckpointAsync(workflow.Id, checkpoint, cancellationToken);
             workflow = await _workflows.StartAsync(workflow.Id, cancellationToken);
 
             yield return new AgentStreamChunkDto
@@ -453,6 +483,8 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
 
             if (workflow is not null)
             {
+                checkpoint = checkpoint! with { State = "Executing", CurrentStepKey = stepKey, ExecutionState = state, UpdatedAt = DateTime.UtcNow };
+                await _workflows.UpdateCheckpointAsync(workflow.Id, checkpoint, cancellationToken);
                 var began = await _workflows.BeginStepAsync(workflow.Id, stepKey, title, cancellationToken);
                 yield return new AgentStreamChunkDto
                 {
@@ -497,6 +529,12 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                     PreextractedArgs = toolName == injectedTool ? injectedArgs : null
                 }, cancellationToken);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Keep the durable Running marker. Recovery must reconcile this boundary
+                // rather than replay a possibly committed external side effect.
+                throw;
+            }
             catch (Exception ex)
             {
                 stepError = ex;
@@ -506,7 +544,17 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             if (stepError is not null)
             {
                 if (workflow is not null)
+                {
+                    var uncertain = AiToolSafetyGate.IsMutating(toolName.Value);
+                    checkpoint = checkpoint! with
+                    {
+                        State = uncertain ? "ReconciliationRequired" : "Ready",
+                        CurrentStepKey = uncertain ? stepKey : null,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    await _workflows.UpdateCheckpointAsync(workflow.Id, checkpoint, cancellationToken);
                     await _workflows.FailStepAsync(workflow.Id, stepKey, stepError.Message, cancellationToken);
+                }
                 clarification = stepError.Message;
                 break;
             }
@@ -536,7 +584,11 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             {
                 clarification = exec.DenialReason ?? exec.Correction?.ClarificationMessage;
                 if (workflow is not null)
+                {
+                    checkpoint = checkpoint! with { State = "Ready", CurrentStepKey = null, UpdatedAt = DateTime.UtcNow };
+                    await _workflows.UpdateCheckpointAsync(workflow.Id, checkpoint, cancellationToken);
                     await _workflows.FailStepAsync(workflow.Id, stepKey, clarification ?? "Permission denied", cancellationToken);
+                }
                 break;
             }
 
@@ -556,7 +608,17 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                     ?? exec.ToolResult.Summary;
 
                 if (workflow is not null)
+                {
+                    var uncertain = AiToolSafetyGate.IsMutating(toolName.Value);
+                    checkpoint = checkpoint! with
+                    {
+                        State = uncertain ? "ReconciliationRequired" : "Ready",
+                        CurrentStepKey = uncertain ? stepKey : null,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    await _workflows.UpdateCheckpointAsync(workflow.Id, checkpoint, cancellationToken);
                     await _workflows.FailStepAsync(workflow.Id, stepKey, clarification, cancellationToken);
+                }
 
                 // Stop multi-step on failure pending clarification.
                 break;
@@ -566,15 +628,18 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
 
             if (workflow is not null)
             {
-                await _workflows.UpdateProgressJsonAsync(
-                    workflow.Id,
-                    JsonSerializer.Serialize(state, JsonOptions),
-                    cancellationToken);
-
-                var completed = await _workflows.CompleteStepAsync(
+                checkpoint = checkpoint! with
+                {
+                    State = "Ready",
+                    CurrentStepKey = null,
+                    ExecutionState = state,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                var completed = await _workflows.CompleteStepWithCheckpointAsync(
                     workflow.Id,
                     stepKey,
                     exec.ToolResult.Summary,
+                    checkpoint,
                     cancellationToken);
 
                 yield return new AgentStreamChunkDto
