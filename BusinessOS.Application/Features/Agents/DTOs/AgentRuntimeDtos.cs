@@ -104,3 +104,37 @@ public sealed class AgentActionLogEntry
     public Guid? WorkflowId { get; init; }
     public string? StepKey { get; init; }
 }
+
+
+/// <summary>Versioned durable snapshot required to inspect or safely resume an interrupted workflow.</summary>
+public sealed class AgentWorkflowCheckpointDto
+{
+    public int Version { get; init; } = 1;
+    public string OriginalRequest { get; init; } = string.Empty;
+    public string AgentKey { get; init; } = string.Empty;
+    public string Language { get; init; } = "en";
+    public AiCopilotIntent Intent { get; init; }
+    public Guid SessionId { get; init; }
+    public AgentChatRequest Request { get; init; } = new();
+    public AiPageContextDto Page { get; init; } = new();
+    public AgentWorkflowPlanDto Plan { get; init; } = new();
+    public AgentExecutionState ExecutionState { get; init; } = new();
+    public string State { get; init; } = "Ready";
+    public string? CurrentStepKey { get; init; }
+    public DateTime UpdatedAt { get; init; } = DateTime.UtcNow;
+}
+
+/// <summary>Safe operator-facing recovery diagnostics; diagnostics never trigger execution.</summary>
+public sealed class AgentWorkflowRecoveryDto
+{
+    public Guid WorkflowId { get; init; }
+    public int? CheckpointVersion { get; init; }
+    public string RecoveryState { get; init; } = "Unavailable";
+    public bool CanResume { get; init; }
+    public bool RequiresReconciliation { get; init; }
+    public string? CurrentStepKey { get; init; }
+    public DateTime? CheckpointUpdatedAt { get; init; }
+    public IReadOnlyList<string> CompletedSteps { get; init; } = [];
+    public IReadOnlyList<string> PendingSteps { get; init; } = [];
+    public string Guidance { get; init; } = string.Empty;
+}
