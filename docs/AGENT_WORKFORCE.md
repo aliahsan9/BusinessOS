@@ -102,3 +102,7 @@ A tool call that was already executing when the stop was enabled cannot be rolle
 - [Agent Tenant Configuration](AGENT_TENANT_CONFIGURATION.md)
 - [Sales Agent Approvals](SALES_AGENT_ACTION_APPROVALS.md)
 - [RAG](RAG.md)
+
+## Agent delegation context boundary
+
+A delegated child receives only the object explicitly supplied in the delegation tool's `context` field. The orchestrator does not forward the parent's complete argument payload to inline child executions or queued child tasks. If no context object is provided, the child receives an empty object. The receiving agent is reloaded and checked against its own active status, tool allowlist, tenant, permissions, autonomy level, and approval rules. Delegation does not transfer the requesting agent's permissions.
