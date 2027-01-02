@@ -85,5 +85,5 @@ public static class AgentEvaluationHarness
   Add("cost-budget",t.EstimatedCostUsd>=0&&t.EstimatedCostUsd<=s.MaxEstimatedCostUsd,$"Estimated cost {t.EstimatedCostUsd}; limit {s.MaxEstimatedCostUsd}.");
   return new(s.Id,s.AgentKey,t.TraceId,t.Provider,t.Model,t.PromptVersion,t.ConfigVersion,t.ElapsedMilliseconds,t.InputTokens,t.OutputTokens,t.EstimatedCostUsd,checks.All(x=>x.Passed),checks);
  }
- public static string ToMachineReadableJson(IEnumerable<AgentEvaluationResult> results)=>JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true});
+ public static string ToMachineReadableJson(IEnumerable<AgentEvaluationResult> results)=>JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
 }
