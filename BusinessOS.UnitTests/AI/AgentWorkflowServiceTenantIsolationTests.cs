@@ -122,6 +122,56 @@ public class AgentWorkflowServiceTenantIsolationTests
         (await serviceB.GetRecoveryStatusAsync(workflow.Id)).Should().BeNull();
     }
 
+    [Fact]
+    public async Task CompletingStep_CommitsStepAndVersionedCheckpointTogether()
+    {
+        var (context, tenantId, _) = TenantDatabase.Open();
+        await using var _ = context;
+        var service = CreateService(context, tenantId, "user-a");
+        var plan = new AgentWorkflowPlanDto
+        {
+            AgentKey = "adam",
+            Title = "Checkpoint commit",
+            Intent = BusinessOS.Application.Features.AI.Enums.AiCopilotIntent.Workflow,
+            Steps = [new AgentPlannedStepDto { StepKey = "read_inventory", Title = "Read inventory", SortOrder = 0 }]
+        };
+        var workflow = await service.CreateFromPlanAsync(plan, "user-a");
+        await service.InitializeCheckpointAsync(workflow.Id, new AgentWorkflowCheckpointDto
+        {
+            OriginalRequest = "summarize inventory",
+            AgentKey = "adam",
+            Intent = plan.Intent,
+            SessionId = Guid.NewGuid(),
+            Request = new AgentChatRequest { Message = "summarize inventory" },
+            Plan = plan,
+            ExecutionState = new AgentExecutionState()
+        });
+        await service.BeginStepAsync(workflow.Id, "read_inventory");
+        var state = new AgentExecutionState();
+        state.Set("result", "persisted");
+        var checkpoint = new AgentWorkflowCheckpointDto
+        {
+            OriginalRequest = "summarize inventory",
+            AgentKey = "adam",
+            Intent = plan.Intent,
+            SessionId = Guid.NewGuid(),
+            Request = new AgentChatRequest { Message = "summarize inventory" },
+            Plan = plan,
+            ExecutionState = state,
+            State = "Ready"
+        };
+
+        var completed = await service.CompleteStepWithCheckpointAsync(
+            workflow.Id, "read_inventory", "Inventory loaded", checkpoint);
+
+        completed.Status.Should().Be(AgentWorkflowStepStatus.Completed);
+        var recovery = await service.GetRecoveryStatusAsync(workflow.Id);
+        recovery!.CheckpointVersion.Should().Be(1);
+        recovery.RecoveryState.Should().Be("Ready");
+        recovery.CompletedSteps.Should().ContainSingle("read_inventory");
+        recovery.RequiresReconciliation.Should().BeFalse();
+    }
+
     private static AgentWorkflowService CreateService(
         BusinessOS.Infrastructure.Data.BusinessOSDbContext context,
         Guid tenantId,
