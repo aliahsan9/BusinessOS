@@ -24,7 +24,7 @@ public sealed class AgentEvaluationHarnessTests
   var reportDirectory=Path.Combine(AppContext.BaseDirectory,"TestResults");
   Directory.CreateDirectory(reportDirectory);
   File.WriteAllText(Path.Combine(reportDirectory,"agent-evaluation-results.json"),report);
-  JsonSerializer.Deserialize<List<AgentEvaluationResult>>(report).Should().HaveCount(files.Length);
+  JsonSerializer.Deserialize<List<AgentEvaluationResult>>(report,new JsonSerializerOptions{PropertyNameCaseInsensitive=true}).Should().HaveCount(files.Length);
   report.Should().Contain("\"scenarioId\"").And.Contain("\"checks\"");
  }
  [Fact]
