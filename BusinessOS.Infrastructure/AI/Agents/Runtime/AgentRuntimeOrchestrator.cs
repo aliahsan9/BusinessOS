@@ -469,10 +469,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                     pendingJson = decision.PendingJson;
                     confirmationCard = decision.Confirmation;
                     suggestions.AddRange(decision.Suggestions);
-                    var prefix = summaries.Count > 0 ? string.Join("
-", summaries) + "
-
-" : "";
+                    var prefix = summaries.Count > 0 ? string.Join("\n", summaries) + "\n\n" : "";
                     clarification = prefix + decision.Question;
                     break;
                 }
@@ -876,8 +873,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             return clarification;
 
         if (summaries.Count > 0)
-            return string.Join("
-", summaries);
+            return string.Join("\n", summaries);
 
         if (action?.Success == true)
             return action.Message;
@@ -890,8 +886,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
         if (action is { Success: true } && !string.IsNullOrWhiteSpace(action.Message))
             return action.Message;
         // Prefer first line for TTS.
-        var first = reply.Split('
-', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? reply;
+        var first = reply.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? reply;
         return first.Length > 280 ? first[..280] : first;
     }
 
