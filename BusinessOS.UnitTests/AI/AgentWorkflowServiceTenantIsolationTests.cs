@@ -168,7 +168,7 @@ public class AgentWorkflowServiceTenantIsolationTests
         var recovery = await service.GetRecoveryStatusAsync(workflow.Id);
         recovery!.CheckpointVersion.Should().Be(1);
         recovery.RecoveryState.Should().Be("Ready");
-        recovery.CompletedSteps.Should().ContainSingle("read_inventory");
+        recovery.CompletedSteps.Should().Equal("read_inventory");
         recovery.RequiresReconciliation.Should().BeFalse();
     }
 
