@@ -614,6 +614,24 @@ public class NalvaWorkforceTests
         harness.Db.NalvaExecutions.Count(x => x.AgentKey == "finance" && x.ParentExecutionId == result.ExecutionId).Should().Be(1);
     }
 
+    [Fact]
+    public async Task AgentAutonomyChanges_AreAuditedWithActorAndBeforeAfterValues()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("sales");
+
+        await harness.Service.ConfigureAsync("sales", new NalvaConfigureAgentRequest { AutonomyLevel = 2 });
+
+        var audit = harness.Db.TenantAuditLogs.Single(x => x.Action == "NalvaAgentAutonomyChanged");
+        audit.ActorUserId.Should().Be("user-1");
+        audit.EntityType.Should().Be($"{nameof(NalvaCompanyAgent)}:sales");
+        audit.OldValue.Should().Be("3");
+        audit.NewValue.Should().Be("2");
+
+        await harness.Service.ConfigureAsync("sales", new NalvaConfigureAgentRequest { AutonomyLevel = 2 });
+        harness.Db.TenantAuditLogs.Count(x => x.Action == "NalvaAgentAutonomyChanged").Should().Be(1);
+    }
+
     private sealed class Harness
     {
         public required BusinessOSDbContext Db { get; init; }
