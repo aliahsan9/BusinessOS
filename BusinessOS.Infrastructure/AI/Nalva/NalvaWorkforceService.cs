@@ -153,6 +153,7 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
     {
         Require(PermissionCodes.NalvaManage);
         var row = await RequireAgentAsync(key, cancellationToken);
+        var previousAutonomyLevel = row.AutonomyLevel;
         var settings = await SettingsRowAsync(cancellationToken);
         if (request.AutonomyLevel is int level)
         {
@@ -196,6 +197,21 @@ public sealed partial class NalvaWorkforceService : INalvaWorkforceService
             row.PermissionsJson = JsonSerializer.Serialize(narrowed.SelectMany(tool => NalvaToolCatalog.Get(tool).Permissions).Distinct(StringComparer.OrdinalIgnoreCase));
             row.ApprovalActionsJson = JsonSerializer.Serialize(narrowed.Select(NalvaToolCatalog.Get).Where(tool => tool.ApprovalAction is not null).Select(tool => tool.ApprovalAction).Distinct());
         }
+
+        if (row.AutonomyLevel != previousAutonomyLevel)
+        {
+            _db.TenantAuditLogs.Add(new TenantAuditLog
+            {
+                TenantId = row.TenantId,
+                ActorUserId = _user.UserId,
+                Action = "NalvaAgentAutonomyChanged",
+                EntityType = $"{nameof(NalvaCompanyAgent)}:{row.AgentKey}",
+                OldValue = previousAutonomyLevel.ToString(),
+                NewValue = row.AutonomyLevel.ToString(),
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
         await ReviseAsync(row, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(row.AgentKey, cancellationToken);
