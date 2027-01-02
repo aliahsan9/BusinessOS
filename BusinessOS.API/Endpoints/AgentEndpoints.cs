@@ -142,6 +142,11 @@ public static class AgentEndpoints
             .Produces<AgentWorkflowDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("/workflows/{workflowId:guid}/recovery", GetWorkflowRecoveryStatus)
+            .WithName("AgentGetWorkflowRecoveryStatus")
+            .Produces<AgentWorkflowRecoveryDto>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapGet("/ask-sophia", GetAskSophiaSuggestions)
             .WithName("AgentAskSophiaSuggestions")
             .Produces<AskSophiaSuggestionsDto>(StatusCodes.Status200OK);
@@ -478,6 +483,12 @@ public static class AgentEndpoints
             : Results.Ok(workflow);
     }
 
+
+    private static async Task<IResult> GetWorkflowRecoveryStatus(Guid workflowId, IAgentWorkflowService workflowService, CancellationToken cancellationToken)
+    {
+        var recovery = await workflowService.GetRecoveryStatusAsync(workflowId, cancellationToken);
+        return recovery is null ? Results.NotFound(new { error = "Workflow not found." }) : Results.Ok(recovery);
+    }
 
     private const string SalesAgentKey = "emma";
     private const string SalesFollowUpCapability = "SendCustomerFollowUp";
