@@ -18,6 +18,11 @@ public interface IAgentWorkflowService
         Guid workflowId,
         CancellationToken cancellationToken = default);
 
+    Task<AgentWorkflowRecoveryDto?> GetRecoveryStatusAsync(Guid workflowId, CancellationToken cancellationToken = default);
+    Task InitializeCheckpointAsync(Guid workflowId, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default);
+    Task UpdateCheckpointAsync(Guid workflowId, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default);
+    Task<AgentWorkflowStepDto> CompleteStepWithCheckpointAsync(Guid workflowId, string stepKey, string? message, AgentWorkflowCheckpointDto checkpoint, CancellationToken cancellationToken = default);
+
     Task<AgentWorkflowDto?> GetForUserAsync(
         Guid workflowId,
         string userId,
