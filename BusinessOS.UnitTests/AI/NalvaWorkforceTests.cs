@@ -458,6 +458,84 @@ public class NalvaWorkforceTests
     }
 
     [Fact]
+    public async Task DeactivatingAgent_StopsAfterTheCurrentlyRunningToolReturns()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("ceo");
+
+        var calls = 0;
+        var gateway = new Mock<INalvaToolGateway>();
+        gateway
+            .Setup(x => x.ExecuteAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                string toolName,
+                string argsJson,
+                string agentKey,
+                Guid executionId,
+                string delegationChain,
+                int depth,
+                bool approvalGranted,
+                CancellationToken ct) =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    // Deactivate the same tenant-owned agent from another request scope
+                    // while its first tool is still executing.
+                    var (otherDb, _, _) = TenantDatabase.Open(
+                        tenantId: harness.TenantId,
+                        name: harness.DatabaseName);
+                    var otherUser = new Mock<ICurrentUserService>();
+                    otherUser.SetupGet(x => x.UserId).Returns("user-1");
+                    otherUser.SetupGet(x => x.TenantId).Returns(harness.TenantId);
+                    otherUser.Setup(x => x.HasPermission(It.IsAny<string>())).Returns(true);
+                    var otherService = new NalvaWorkforceService(
+                        otherDb,
+                        otherUser.Object,
+                        harness.Engine,
+                        new NalvaWorkflowEngine(otherDb, harness.Engine));
+                    await otherService.DeactivateAsync("ceo", ct);
+                    await otherDb.DisposeAsync();
+                }
+
+                return new NalvaToolOutcome
+                {
+                    Success = true,
+                    Summary = "Read-only test result."
+                };
+            });
+
+        var engine = new NalvaExecutionEngine(
+            harness.Db,
+            harness.TenantProvider,
+            harness.CurrentUser,
+            gateway.Object,
+            new SilentModel(),
+            NullLogger<NalvaExecutionEngine>.Instance);
+
+        var result = await engine.ExecuteAsync(new NalvaExecuteRequest
+        {
+            AgentKey = "ceo",
+            Objective = "Read the company overview and business KPIs.",
+            Tools = ["GetCompanyOverview", "GetBusinessKPIs"]
+        });
+
+        result.Status.Should().Be(NalvaStatuses.Cancelled);
+        calls.Should().Be(1);
+        var stored = await harness.Db.NalvaExecutions.SingleAsync(x => x.Id == result.ExecutionId);
+        stored.CancelRequested.Should().BeTrue();
+        stored.ToolCallCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task InlineDelegation_PassesOnlyExplicitlySelectedContextToTheChildAgent()
     {
         var harness = Harness.Open();
