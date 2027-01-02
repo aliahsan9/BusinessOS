@@ -49,6 +49,95 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<AgentWorkflowRecoveryDto?> ReconcileInterruptedStepAsync(
+        Guid workflowId,
+        AgentWorkflowReconciliationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_currentUser.Roles.Any(role =>
+                string.Equals(role, "Owner", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)))
+            throw new UnauthorizedAccessException("Only a tenant owner or admin can reconcile an interrupted workflow.");
+
+        if (string.IsNullOrWhiteSpace(request.StepKey) || string.IsNullOrWhiteSpace(request.OperatorNote))
+            throw new ArgumentException("A step key and operator note are required.", nameof(request));
+
+        var run = await LoadTrackedAsync(workflowId, cancellationToken);
+        if (!string.Equals(run.UserId, _currentUser.UserId, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Workflow '{workflowId}' was not found.");
+
+        AgentWorkflowCheckpointDto? checkpoint;
+        try
+        {
+            checkpoint = string.IsNullOrWhiteSpace(run.ProgressJson)
+                ? null
+                : JsonSerializer.Deserialize<AgentWorkflowCheckpointDto>(run.ProgressJson, CheckpointJsonOptions);
+        }
+        catch (JsonException)
+        {
+            checkpoint = null;
+        }
+
+        if (checkpoint is null
+            || checkpoint.State is not ("Executing" or "ReconciliationRequired")
+            || !string.Equals(checkpoint.CurrentStepKey, request.StepKey, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The workflow has no matching interrupted step that requires reconciliation.");
+
+        var step = FindStep(run, request.StepKey);
+        if (step.Status is not (AgentWorkflowStepStatus.Running or AgentWorkflowStepStatus.Failed))
+            throw new InvalidOperationException("Only a running or failed interrupted step can be reconciled.");
+
+        var now = DateTime.UtcNow;
+        var note = AuditFields.SafeError(request.OperatorNote);
+        var reconciliation = new AgentWorkflowReconciliationDto
+        {
+            StepKey = step.StepKey,
+            SideEffectApplied = request.SideEffectApplied,
+            OperatorNote = note,
+            OperatorUserId = _currentUser.UserId ?? string.Empty,
+            ReconciledAtUtc = now
+        };
+
+        if (request.SideEffectApplied)
+        {
+            step.Status = AgentWorkflowStepStatus.Completed;
+            step.CompletedAt = now;
+            step.Message = $"Operator verified the action was applied: {note}";
+        }
+        else
+        {
+            // Reset only after an operator explicitly verifies that no side effect occurred.
+            step.Status = AgentWorkflowStepStatus.Pending;
+            step.StartedAt = null;
+            step.CompletedAt = null;
+            step.Message = $"Operator verified no side effect occurred; eligible for a later controlled retry: {note}";
+        }
+
+        run.Status = AgentWorkflowStatus.Pending;
+        run.CompletedAt = null;
+        run.ErrorMessage = null;
+        run.ResultSummary = null;
+        run.CurrentStepIndex = step.SortOrder;
+        run.ProgressJson = JsonSerializer.Serialize(checkpoint with
+        {
+            State = "Ready",
+            CurrentStepKey = null,
+            Reconciliation = reconciliation,
+            UpdatedAt = now
+        }, CheckpointJsonOptions);
+        run.UpdatedAt = now;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogWarning(
+            "Operator {UserId} reconciled workflow {WorkflowId} step {StepKey}; side effect applied: {Applied}",
+            _currentUser.UserId,
+            workflowId,
+            step.StepKey,
+            request.SideEffectApplied);
+
+        return await GetRecoveryStatusAsync(workflowId, cancellationToken);
+    }
+
     public async Task<AgentWorkflowRecoveryDto?> GetRecoveryStatusAsync(Guid workflowId, CancellationToken cancellationToken = default)
     {
         var tenantId = RequireTenantId();
@@ -89,7 +178,10 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
                 ? "The in-flight step may have reached an external system. Verify its outcome before any retry."
                 : checkpoint is null
                     ? "This workflow predates versioned checkpoints or has an unreadable checkpoint; automatic recovery is unavailable."
-                    : "A compatible checkpoint is available. Automatic resume is not enabled in this recovery slice."
+                    : checkpoint.Reconciliation is not null
+                        ? "An operator verified the interrupted step outcome. Controlled workflow resume is not enabled yet."
+                        : "A compatible checkpoint is available. Automatic resume is not enabled in this recovery slice.",
+            LastReconciliation = checkpoint?.Reconciliation
         };
     }
 
