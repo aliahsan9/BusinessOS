@@ -52,10 +52,6 @@ The server enforces these checks in the execution path, including retry paths. A
 
 The risk classifier groups tools into read-only, low, high, and critical categories. Unknown/unclassified tools default to Critical. The current guard requires explicit confirmation for every non-read-only tool. Do not weaken this default by relying on prompt wording.
 
-## Agent delegation context boundary
-
-A delegated child receives only the object explicitly supplied in the delegation tool's `context` field. The orchestrator does not forward the parent's complete argument payload to inline child executions or queued child tasks. If no context object is provided, the child receives an empty object. The receiving agent is reloaded and checked against its own active status, tool allowlist, tenant, permissions, autonomy level, and approval rules. Delegation does not transfer the requesting agent's permissions.
-
 ## Action proposal lifecycle
 
 The Sales Agent action proposal flow currently supports the SendCustomerFollowUp proposal type.
@@ -75,6 +71,8 @@ Tenant admins can:
 - customize display name, role title, specialty, and default language;
 - set a constrained allowed-tool list;
 - inspect agent audit history.
+
+Deactivation is also a stop request for that employee: queued tasks for the agent are cancelled and running executions receive a persisted cancellation request. The execution engine checks that flag before each subsequent tool call. A tool call already in progress may finish; deactivation does not roll back external side effects. Reactivating the employee does not clear cancellation requests or replay cancelled tasks.
 
 Supported language codes for employee defaults include en, ur, ur-Latn, and ar. Conversation-level language selection and voice preferences have their own behavior; see [Navla language and voice](Sophia-Language.md).
 
@@ -104,3 +102,7 @@ A tool call that was already executing when the stop was enabled cannot be rolle
 - [Agent Tenant Configuration](AGENT_TENANT_CONFIGURATION.md)
 - [Sales Agent Approvals](SALES_AGENT_ACTION_APPROVALS.md)
 - [RAG](RAG.md)
+
+## Agent delegation context boundary
+
+A delegated child receives only the object explicitly supplied in the delegation tool's `context` field. The orchestrator does not forward the parent's complete argument payload to inline child executions or queued child tasks. If no context object is provided, the child receives an empty object. The receiving agent is reloaded and checked against its own active status, tool allowlist, tenant, permissions, autonomy level, and approval rules. Delegation does not transfer the requesting agent's permissions.
