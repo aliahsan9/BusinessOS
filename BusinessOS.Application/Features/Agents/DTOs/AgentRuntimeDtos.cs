@@ -107,7 +107,7 @@ public sealed class AgentActionLogEntry
 
 
 /// <summary>Versioned durable snapshot required to inspect or safely resume an interrupted workflow.</summary>
-public sealed class AgentWorkflowCheckpointDto
+public sealed record AgentWorkflowCheckpointDto
 {
     public int Version { get; init; } = 1;
     public string OriginalRequest { get; init; } = string.Empty;
