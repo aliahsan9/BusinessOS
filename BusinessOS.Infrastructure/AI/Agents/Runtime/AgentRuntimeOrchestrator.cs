@@ -372,7 +372,23 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                 Language = language,
                 Intent = intent.Intent,
                 SessionId = sessionId,
-                Request = new AgentChatRequest\n                {\n                    Message = planMessage,\n                    AgentKey = request.AgentKey,\n                    Language = language,\n                    CurrentPage = request.CurrentPage,\n                    SearchQuery = request.SearchQuery,\n                    CustomerId = state.CustomerId,\n                    OrderId = state.OrderId,\n                    InvoiceId = state.InvoiceId,\n                    ProjectId = request.ProjectId,\n                    SessionId = sessionId,\n                    ConversationId = sessionId,\n                    ClientRequestId = request.ClientRequestId,\n                    PreferEmployeeTone = request.PreferEmployeeTone,\n                    Stream = request.Stream\n                },
+                Request = new AgentChatRequest
+                {
+                    Message = planMessage,
+                    AgentKey = request.AgentKey,
+                    Language = language,
+                    CurrentPage = request.CurrentPage,
+                    SearchQuery = request.SearchQuery,
+                    CustomerId = state.CustomerId,
+                    OrderId = state.OrderId,
+                    InvoiceId = state.InvoiceId,
+                    ProjectId = request.ProjectId,
+                    SessionId = sessionId,
+                    ConversationId = sessionId,
+                    ClientRequestId = request.ClientRequestId,
+                    PreferEmployeeTone = request.PreferEmployeeTone,
+                    Stream = request.Stream
+                },
                 Page = page,
                 Plan = plan,
                 ExecutionState = state
@@ -453,7 +469,10 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                     pendingJson = decision.PendingJson;
                     confirmationCard = decision.Confirmation;
                     suggestions.AddRange(decision.Suggestions);
-                    var prefix = summaries.Count > 0 ? string.Join("\n", summaries) + "\n\n" : "";
+                    var prefix = summaries.Count > 0 ? string.Join("
+", summaries) + "
+
+" : "";
                     clarification = prefix + decision.Question;
                     break;
                 }
@@ -857,7 +876,8 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
             return clarification;
 
         if (summaries.Count > 0)
-            return string.Join("\n", summaries);
+            return string.Join("
+", summaries);
 
         if (action?.Success == true)
             return action.Message;
@@ -870,7 +890,8 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
         if (action is { Success: true } && !string.IsNullOrWhiteSpace(action.Message))
             return action.Message;
         // Prefer first line for TTS.
-        var first = reply.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? reply;
+        var first = reply.Split('
+', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? reply;
         return first.Length > 280 ? first[..280] : first;
     }
 
