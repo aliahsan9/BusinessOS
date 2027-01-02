@@ -78,7 +78,7 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
         {
             WorkflowId = run.Id,
             CheckpointVersion = checkpoint?.Version,
-            RecoveryState = checkpoint is null ? "LegacyCheckpointUnavailable" : reconciliation ? "ReconciliationRequired" : run.Status == AgentWorkflowStatus.Running ? "Interrupted" : checkpoint.State,
+            RecoveryState = checkpoint is null ? "LegacyCheckpointUnavailable" : reconciliation ? "ReconciliationRequired" : checkpoint.State,
             CanResume = false,
             RequiresReconciliation = reconciliation,
             CurrentStepKey = runningStep?.StepKey ?? checkpoint?.CurrentStepKey,
