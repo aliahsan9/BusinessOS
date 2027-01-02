@@ -457,35 +457,81 @@ public class NalvaWorkforceTests
     }
 
     [Fact]
-    public async Task DeactivatingAgent_CancelsQueuedTasksAndRequestsStopBeforeItsNextTool()
+    public async Task DeactivatingAgent_StopsAfterTheCurrentlyRunningToolReturns()
     {
         var harness = Harness.Open();
-        await harness.Service.ActivateAsync("sales");
-        var queued = new NalvaTask
+        await harness.Service.ActivateAsync("ceo");
+
+        var calls = 0;
+        var gateway = new Mock<INalvaToolGateway>();
+        gateway
+            .Setup(x => x.ExecuteAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                string toolName,
+                string argsJson,
+                string agentKey,
+                Guid executionId,
+                string delegationChain,
+                int depth,
+                bool approvalGranted,
+                CancellationToken ct) =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    // Deactivate the same tenant-owned agent from another request scope
+                    // while its first tool is still executing.
+                    var (otherDb, _, _) = TenantDatabase.Open(
+                        tenantId: harness.TenantId,
+                        name: harness.DatabaseName);
+                    var otherUser = new Mock<ICurrentUserService>();
+                    otherUser.SetupGet(x => x.UserId).Returns("user-1");
+                    otherUser.SetupGet(x => x.TenantId).Returns(harness.TenantId);
+                    otherUser.Setup(x => x.HasPermission(It.IsAny<string>())).Returns(true);
+                    var otherService = new NalvaWorkforceService(
+                        otherDb,
+                        otherUser.Object,
+                        harness.Engine,
+                        new NalvaWorkflowEngine(otherDb, harness.Engine));
+                    await otherService.DeactivateAsync("ceo", ct);
+                    await otherDb.DisposeAsync();
+                }
+
+                return new NalvaToolOutcome
+                {
+                    Success = true,
+                    Summary = "Read-only test result."
+                };
+            });
+
+        var engine = new NalvaExecutionEngine(
+            harness.Db,
+            harness.TenantProvider,
+            harness.CurrentUser,
+            gateway.Object,
+            new SilentModel(),
+            NullLogger<NalvaExecutionEngine>.Instance);
+
+        var result = await engine.ExecuteAsync(new NalvaExecuteRequest
         {
-            AgentKey = "sales",
-            Objective = "Prepare a sales summary.",
-            Status = NalvaStatuses.Queued
-        };
-        var running = new NalvaExecution
-        {
-            AgentKey = "sales",
-            Objective = "Prepare a campaign.",
-            Status = NalvaStatuses.Running,
-            Model = "gpt-4o-mini",
-            PricingVersion = NalvaLimits.PricingVersion
-        };
-        harness.Db.NalvaTasks.Add(queued);
-        harness.Db.NalvaExecutions.Add(running);
-        await harness.Db.SaveChangesAsync();
+            AgentKey = "ceo",
+            Objective = "Read the company overview and business KPIs.",
+            Tools = ["GetCompanyOverview", "GetBusinessKPIs"]
+        });
 
-        await harness.Service.DeactivateAsync("sales");
-
-        queued.Status.Should().Be(NalvaStatuses.Cancelled);
-        running.CancelRequested.Should().BeTrue();
-
-        // The engine's persisted cancellation check prevents another tool call after
-        // the currently executing tool returns. It does not claim to undo that tool.
+        result.Status.Should().Be(NalvaStatuses.Cancelled);
+        calls.Should().Be(1);
+        var stored = await harness.Db.NalvaExecutions.SingleAsync(x => x.Id == result.ExecutionId);
+        stored.CancelRequested.Should().BeTrue();
+        stored.ToolCallCount.Should().Be(1);
     }
 
     private sealed class Harness
