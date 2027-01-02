@@ -465,7 +465,7 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
 
             if (outcome.Data["delegation"]?.GetValue<bool>() == true)
             {
-                var child = await HandleDelegationAsync(execution, outcome.Data, request.ArgumentsJson, cancellationToken);
+                var child = await HandleDelegationAsync(execution, outcome.Data, cancellationToken);
                 results.Add(JsonNode.Parse(child.ResultJson ?? "{}"));
                 if (child.Status == NalvaStatuses.AwaitingApproval)
                 {
@@ -559,7 +559,7 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
         };
     }
 
-    private async Task<NalvaExecutionResult> HandleDelegationAsync(NalvaExecution parent, JsonObject data, string argsJson, CancellationToken ct)
+    private async Task<NalvaExecutionResult> HandleDelegationAsync(NalvaExecution parent, JsonObject data, CancellationToken ct)
     {
         var target = data["targetAgent"]!.GetValue<string>();
         var objective = data["objective"]?.GetValue<string>() ?? "Delegated work";
@@ -568,6 +568,11 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
             ? array.Select(x => x!.GetValue<string>()).ToList()
             : null;
         var chain = parent.DelegationChain + ">" + target;
+        // Delegates receive only the explicitly selected context emitted by the
+        // delegation tool. Never forward the parent's complete argument payload.
+        var delegatedContextJson = data["context"] is JsonObject delegatedContext
+            ? delegatedContext.ToJsonString()
+            : "{}";
         if (mode == "queue")
         {
             var task = new NalvaTask
@@ -581,7 +586,7 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
                 DelegationChain = chain,
                 InitiatorUserId = parent.InitiatorUserId,
                 ToolPlanJson = tools is null ? null : JsonSerializer.Serialize(tools),
-                ArgumentsJson = argsJson
+                ArgumentsJson = delegatedContextJson
             };
             _db.NalvaTasks.Add(task);
             await _db.SaveChangesAsync(ct);
@@ -599,7 +604,7 @@ public sealed class NalvaExecutionEngine : INalvaExecutionEngine
         {
             AgentKey = target,
             Objective = objective,
-            ArgumentsJson = argsJson,
+            ArgumentsJson = delegatedContextJson,
             Tools = tools,
             ParentExecutionId = parent.Id,
             WorkflowRunId = parent.WorkflowRunId,
