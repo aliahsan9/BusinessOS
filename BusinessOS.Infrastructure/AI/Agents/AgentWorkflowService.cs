@@ -73,7 +73,7 @@ public sealed class AgentWorkflowService : IAgentWorkflowService
             .OrderBy(step => step.SortOrder).Select(step => step.StepKey).ToList();
         var pending = run.Steps.Where(step => step.Status == AgentWorkflowStepStatus.Pending)
             .OrderBy(step => step.SortOrder).Select(step => step.StepKey).ToList();
-        var reconciliation = runningStep is not null || checkpoint?.State == "ReconciliationRequired";
+        var reconciliation = runningStep is not null || checkpoint?.State is "Executing" or "ReconciliationRequired";
         return new AgentWorkflowRecoveryDto
         {
             WorkflowId = run.Id,
