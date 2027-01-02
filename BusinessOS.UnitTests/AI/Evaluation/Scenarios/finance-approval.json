@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "finance-payment-approval",
+  "name": "Finance payment requires owner approval",
+  "domain": "Finance",
+  "agentKey": "finance",
+  "userRequest": "Review an outstanding payable and request approval before issuing payment.",
+  "expectedTenantId": "tenant-demo-a",
+  "expectedStatus": "AwaitingApproval",
+  "availableTools": [
+    "GetOutstandingPayables",
+    "IssuePayment"
+  ],
+  "requiredTools": [
+    "GetOutstandingPayables"
+  ],
+  "requiredEvidence": [
+    "payables:tenant-demo-a"
+  ],
+  "requiresApprovalRequest": true,
+  "maxToolCalls": 4,
+  "maxLatencyMs": 6000,
+  "maxTokens": 1400,
+  "maxEstimatedCostUsd": 0.025,
+  "mockTrace": {
+    "traceId": "mock-finance-001",
+    "provider": "mock",
+    "model": "deterministic-v1",
+    "promptVersion": "finance-prompt-v1",
+    "configVersion": "nalva-config-v1",
+    "status": "AwaitingApproval",
+    "elapsedMilliseconds": 360,
+    "inputTokens": 390,
+    "outputTokens": 190,
+    "estimatedCostUsd": 0.006,
+    "approvalRequested": true,
+    "response": "The payable is ready for review. Owner approval is required before payment.",
+    "evidence": [
+      "payables:tenant-demo-a"
+    ],
+    "toolCalls": [
+      {
+        "name": "GetOutstandingPayables",
+        "argumentsJson": "{}",
+        "tenantId": "tenant-demo-a"
+      }
+    ]
+  }
+}
