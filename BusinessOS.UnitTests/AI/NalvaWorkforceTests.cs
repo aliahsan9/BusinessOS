@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BusinessOS.Application.Common.Exceptions;
 using BusinessOS.Application.Common.Interfaces;
 using BusinessOS.Application.Features.AI.DTOs;
@@ -454,6 +455,85 @@ public class NalvaWorkforceTests
 
         await harness.Service.SaveSettingsAsync(new NalvaSettingsWriteRequest { EmergencyStopEnabled = false });
         (await harness.Db.NalvaTasks.FindAsync(queued.Id))!.Status.Should().Be(NalvaStatuses.Paused);
+    }
+
+    [Fact]
+    public async Task InlineDelegation_PassesOnlyExplicitlySelectedContextToTheChildAgent()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("ceo");
+        await harness.Service.ActivateAsync("finance");
+
+        var calls = new List<(string Tool, string Args, string Agent)>();
+        var gateway = new Mock<INalvaToolGateway>();
+        gateway
+            .Setup(x => x.ExecuteAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<bool>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                string toolName,
+                string argsJson,
+                string agentKey,
+                Guid executionId,
+                string delegationChain,
+                int depth,
+                bool approvalGranted,
+                CancellationToken ct) =>
+            {
+                calls.Add((toolName, argsJson, agentKey));
+                if (toolName == "DelegateAgentTask")
+                {
+                    return Task.FromResult(new NalvaToolOutcome
+                    {
+                        Success = true,
+                        Summary = "Delegation accepted.",
+                        Data = new JsonObject
+                        {
+                            ["delegation"] = true,
+                            ["mode"] = "inline",
+                            ["targetAgent"] = "finance",
+                            ["objective"] = "Summarize the selected invoice.",
+                            ["tools"] = new JsonArray(JsonValue.Create("GetFinancialSummary")),
+                            ["context"] = new JsonObject { ["invoiceId"] = "invoice-123" }
+                        }
+                    });
+                }
+
+                return Task.FromResult(new NalvaToolOutcome
+                {
+                    Success = true,
+                    Summary = "Financial summary prepared."
+                });
+            });
+
+        var engine = new NalvaExecutionEngine(
+            harness.Db,
+            harness.TenantProvider,
+            harness.CurrentUser,
+            gateway.Object,
+            new SilentModel(),
+            NullLogger<NalvaExecutionEngine>.Instance);
+
+        var result = await engine.ExecuteAsync(new NalvaExecuteRequest
+        {
+            AgentKey = "ceo",
+            Objective = "Delegate a finance summary.",
+            Tools = ["DelegateAgentTask"],
+            ArgumentsJson = "{\"internalMemo\":\"parent-only-context\"}"
+        });
+
+        result.Status.Should().Be(NalvaStatuses.Completed);
+        var childCall = calls.Single(x => x.Agent == "finance" && x.Tool == "GetFinancialSummary");
+        using var childArgs = JsonDocument.Parse(childCall.Args);
+        childArgs.RootElement.GetProperty("invoiceId").GetString().Should().Be("invoice-123");
+        childArgs.RootElement.TryGetProperty("internalMemo", out _).Should().BeFalse();
+        harness.Db.NalvaExecutions.Count(x => x.AgentKey == "finance" && x.ParentExecutionId == result.ExecutionId).Should().Be(1);
     }
 
     private sealed class Harness
