@@ -127,7 +127,7 @@ public sealed class NalvaTaskProcessor : BackgroundService
             cancellationToken.ThrowIfCancellationRequested();
 
             var execution = await db.NalvaExecutions.IgnoreQueryFilters()
-                .Where(x => x.TenantId == staleTask.TenantId && x.TaskId == staleTask.Id)
+                .Where(x => !x.IsDeleted && x.TenantId == staleTask.TenantId && x.TaskId == staleTask.Id)
                 .OrderByDescending(x => x.StartedAt)
                 .Select(x => new { x.Id, x.Status, x.StartedAt })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -150,8 +150,8 @@ public sealed class NalvaTaskProcessor : BackgroundService
                         .SetProperty(x => x.Status, decision.Status)
                         .SetProperty(x => x.Attempt, x => decision.IncrementAttempt ? x.Attempt + 1 : x.Attempt)
                         .SetProperty(x => x.ClaimToken, (Guid?)null)
-                        .SetProperty(x => x.NextAttemptAt, decision.Status == NalvaStatuses.Queued ? recoveredAt : null)
-                        .SetProperty(x => x.CompletedExecutionId, execution == null ? null : execution.Id)
+                        .SetProperty(x => x.NextAttemptAt, (DateTime?)(decision.Status == NalvaStatuses.Queued ? recoveredAt : null))
+                        .SetProperty(x => x.CompletedExecutionId, (Guid?)execution?.Id)
                         .SetProperty(x => x.LastError, error)
                         .SetProperty(x => x.ErrorClass, decision.ErrorClass)
                         .SetProperty(x => x.UpdatedAt, recoveredAt),
