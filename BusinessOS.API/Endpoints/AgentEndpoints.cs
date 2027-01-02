@@ -147,6 +147,14 @@ public static class AgentEndpoints
             .Produces<AgentWorkflowRecoveryDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        group.MapPost("/workflows/{workflowId:guid}/recovery/reconcile", ReconcileWorkflowStep)
+            .WithName("AgentReconcileWorkflowStep")
+            .Produces<AgentWorkflowRecoveryDto>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         group.MapGet("/ask-sophia", GetAskSophiaSuggestions)
             .WithName("AgentAskSophiaSuggestions")
             .Produces<AskSophiaSuggestionsDto>(StatusCodes.Status200OK);
@@ -488,6 +496,33 @@ public static class AgentEndpoints
     {
         var recovery = await workflowService.GetRecoveryStatusAsync(workflowId, cancellationToken);
         return recovery is null ? Results.NotFound(new { error = "Workflow not found." }) : Results.Ok(recovery);
+    }
+
+    private static async Task<IResult> ReconcileWorkflowStep(
+        Guid workflowId,
+        AgentWorkflowReconciliationRequest request,
+        IAgentWorkflowService workflowService,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var recovery = await workflowService.ReconcileInterruptedStepAsync(workflowId, request, cancellationToken);
+            return recovery is null
+                ? Results.NotFound(new { error = "Workflow not found." })
+                : Results.Ok(recovery);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Results.Forbid();
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Conflict(new { error = ex.Message });
+        }
     }
 
     private const string SalesAgentKey = "emma";

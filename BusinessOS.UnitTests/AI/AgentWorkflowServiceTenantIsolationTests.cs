@@ -172,6 +172,134 @@ public class AgentWorkflowServiceTenantIsolationTests
         recovery.RequiresReconciliation.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task Reconciliation_RequiresOperatorConfirmationAndNeverExecutesTheStep()
+    {
+        var (context, tenantId, _) = TenantDatabase.Open();
+        await using var _ = context;
+        var service = CreateService(context, tenantId, "user-a");
+        var plan = new AgentWorkflowPlanDto
+        {
+            AgentKey = "adam",
+            Title = "Interrupted write",
+            Intent = BusinessOS.Application.Features.AI.Enums.AiCopilotIntent.Workflow,
+            Steps = [new AgentPlannedStepDto { StepKey = "create_invoice", Title = "Create invoice", SortOrder = 0 }]
+        };
+        var workflow = await service.CreateFromPlanAsync(plan, "user-a");
+        await service.InitializeCheckpointAsync(workflow.Id, new AgentWorkflowCheckpointDto
+        {
+            OriginalRequest = "create invoice",
+            AgentKey = "adam",
+            Intent = plan.Intent,
+            SessionId = Guid.NewGuid(),
+            Request = new AgentChatRequest { Message = "create invoice" },
+            Plan = plan,
+            ExecutionState = new AgentExecutionState(),
+            State = "Executing",
+            CurrentStepKey = "create_invoice"
+        });
+        await service.BeginStepAsync(workflow.Id, "create_invoice");
+
+        var recovery = await service.ReconcileInterruptedStepAsync(workflow.Id, new AgentWorkflowReconciliationRequest
+        {
+            StepKey = "create_invoice",
+            SideEffectApplied = true,
+            OperatorNote = "Verified invoice INV-104 already exists."
+        });
+
+        recovery.Should().NotBeNull();
+        recovery!.RecoveryState.Should().Be("Ready");
+        recovery.RequiresReconciliation.Should().BeFalse();
+        recovery.CanResume.Should().BeFalse();
+        recovery.CompletedSteps.Should().Contain("create_invoice");
+        recovery.LastReconciliation.Should().NotBeNull();
+        recovery.LastReconciliation!.SideEffectApplied.Should().BeTrue();
+        recovery.LastReconciliation.OperatorUserId.Should().Be("user-a");
+
+        var workflowAfter = await service.GetAsync(workflow.Id);
+        workflowAfter!.Steps.Single().Status.Should().Be(AgentWorkflowStepStatus.Completed);
+    }
+
+    [Fact]
+    public async Task Reconciliation_WhenOperatorConfirmsNoSideEffect_ResetsStepToPendingWithoutExecutingIt()
+    {
+        var (context, tenantId, _) = TenantDatabase.Open();
+        await using var _ = context;
+        var service = CreateService(context, tenantId, "user-a");
+        var plan = new AgentWorkflowPlanDto
+        {
+            AgentKey = "adam",
+            Title = "Interrupted read",
+            Intent = BusinessOS.Application.Features.AI.Enums.AiCopilotIntent.Workflow,
+            Steps = [new AgentPlannedStepDto { StepKey = "read_inventory", Title = "Read inventory", SortOrder = 0 }]
+        };
+        var workflow = await service.CreateFromPlanAsync(plan, "user-a");
+        await service.InitializeCheckpointAsync(workflow.Id, new AgentWorkflowCheckpointDto
+        {
+            OriginalRequest = "read inventory",
+            AgentKey = "adam",
+            Intent = plan.Intent,
+            SessionId = Guid.NewGuid(),
+            Request = new AgentChatRequest { Message = "read inventory" },
+            Plan = plan,
+            ExecutionState = new AgentExecutionState(),
+            State = "ReconciliationRequired",
+            CurrentStepKey = "read_inventory"
+        });
+        await service.BeginStepAsync(workflow.Id, "read_inventory");
+
+        var recovery = await service.ReconcileInterruptedStepAsync(workflow.Id, new AgentWorkflowReconciliationRequest
+        {
+            StepKey = "read_inventory",
+            SideEffectApplied = false,
+            OperatorNote = "Verified no inventory request was submitted."
+        });
+
+        recovery.Should().NotBeNull();
+        recovery!.RecoveryState.Should().Be("Ready");
+        recovery.PendingSteps.Should().Contain("read_inventory");
+        recovery.LastReconciliation!.SideEffectApplied.Should().BeFalse();
+        (await service.GetAsync(workflow.Id))!.Steps.Single().Status.Should().Be(AgentWorkflowStepStatus.Pending);
+    }
+
+    [Fact]
+    public async Task Reconciliation_IsRejectedForNonOwnerAdmin()
+    {
+        var (context, tenantId, _) = TenantDatabase.Open();
+        await using var _ = context;
+        var service = CreateService(context, tenantId, "user-a");
+        var plan = new AgentWorkflowPlanDto
+        {
+            AgentKey = "adam",
+            Title = "Restricted reconciliation",
+            Intent = BusinessOS.Application.Features.AI.Enums.AiCopilotIntent.Workflow,
+            Steps = [new AgentPlannedStepDto { StepKey = "read_inventory", Title = "Read inventory", SortOrder = 0 }]
+        };
+        var workflow = await service.CreateFromPlanAsync(plan, "user-a");
+        await service.InitializeCheckpointAsync(workflow.Id, new AgentWorkflowCheckpointDto
+        {
+            State = "ReconciliationRequired",
+            CurrentStepKey = "read_inventory",
+            Plan = plan,
+            Request = new AgentChatRequest { Message = "read inventory" }
+        });
+        await service.BeginStepAsync(workflow.Id, "read_inventory");
+
+        var nonAdmin = new Mock<ICurrentUserService>();
+        nonAdmin.SetupGet(user => user.TenantId).Returns(tenantId);
+        nonAdmin.SetupGet(user => user.UserId).Returns("user-a");
+        nonAdmin.SetupGet(user => user.Roles).Returns([]);
+        var restricted = new AgentWorkflowService(context, nonAdmin.Object, NullLogger<AgentWorkflowService>.Instance);
+
+        var act = () => restricted.ReconcileInterruptedStepAsync(workflow.Id, new AgentWorkflowReconciliationRequest
+        {
+            StepKey = "read_inventory",
+            SideEffectApplied = false,
+            OperatorNote = "No side effect."
+        });
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
     private static AgentWorkflowService CreateService(
         BusinessOS.Infrastructure.Data.BusinessOSDbContext context,
         Guid tenantId,
@@ -180,6 +308,7 @@ public class AgentWorkflowServiceTenantIsolationTests
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(user => user.TenantId).Returns(tenantId);
         currentUser.SetupGet(user => user.UserId).Returns(userId);
+        currentUser.SetupGet(user => user.Roles).Returns(["Owner"]);
 
         return new AgentWorkflowService(
             context,

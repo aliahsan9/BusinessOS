@@ -121,6 +121,7 @@ public sealed record AgentWorkflowCheckpointDto
     public AgentExecutionState ExecutionState { get; init; } = new();
     public string State { get; init; } = "Ready";
     public string? CurrentStepKey { get; init; }
+    public AgentWorkflowReconciliationDto? Reconciliation { get; init; }
     public DateTime UpdatedAt { get; init; } = DateTime.UtcNow;
 }
 
@@ -137,4 +138,26 @@ public sealed class AgentWorkflowRecoveryDto
     public IReadOnlyList<string> CompletedSteps { get; init; } = [];
     public IReadOnlyList<string> PendingSteps { get; init; } = [];
     public string Guidance { get; init; } = string.Empty;
+    public AgentWorkflowReconciliationDto? LastReconciliation { get; init; }
+}
+
+/// <summary>
+/// Records an operator's explicit verification of an interrupted step's external outcome.
+/// A reconciliation never executes or retries the step.
+/// </summary>
+public sealed class AgentWorkflowReconciliationRequest
+{
+    public string StepKey { get; init; } = string.Empty;
+    public bool SideEffectApplied { get; init; }
+    public string OperatorNote { get; init; } = string.Empty;
+}
+
+/// <summary>Auditable operator attestation for an interrupted workflow step.</summary>
+public sealed class AgentWorkflowReconciliationDto
+{
+    public string StepKey { get; init; } = string.Empty;
+    public bool SideEffectApplied { get; init; }
+    public string OperatorNote { get; init; } = string.Empty;
+    public string OperatorUserId { get; init; } = string.Empty;
+    public DateTime ReconciledAtUtc { get; init; }
 }
