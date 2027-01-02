@@ -372,7 +372,7 @@ public sealed class AgentRuntimeOrchestrator : IAgentRuntimeOrchestrator
                 Language = language,
                 Intent = intent.Intent,
                 SessionId = sessionId,
-                Request = request,
+                Request = new AgentChatRequest\n                {\n                    Message = planMessage,\n                    AgentKey = request.AgentKey,\n                    Language = language,\n                    CurrentPage = request.CurrentPage,\n                    SearchQuery = request.SearchQuery,\n                    CustomerId = state.CustomerId,\n                    OrderId = state.OrderId,\n                    InvoiceId = state.InvoiceId,\n                    ProjectId = request.ProjectId,\n                    SessionId = sessionId,\n                    ConversationId = sessionId,\n                    ClientRequestId = request.ClientRequestId,\n                    PreferEmployeeTone = request.PreferEmployeeTone,\n                    Stream = request.Stream\n                },
                 Page = page,
                 Plan = plan,
                 ExecutionState = state
