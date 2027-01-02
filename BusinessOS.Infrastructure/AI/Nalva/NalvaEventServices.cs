@@ -73,6 +73,29 @@ public sealed class NalvaEventDispatcher : INalvaEventDispatcher
         using var lookup = _scopes.CreateScope();
         var db = lookup.ServiceProvider.GetRequiredService<BusinessOSDbContext>();
         var now = DateTime.UtcNow;
+        var staleBefore = now.AddMinutes(-10);
+
+        // Recover abandoned dispatcher claims after a process crash. Re-dispatch is safe
+        // because each matched workflow uses a stable event+definition correlation ID.
+        await db.NalvaBusinessEvents.IgnoreQueryFilters()
+            .Where(x => !x.IsDeleted && x.Status == "Running" && x.UpdatedAt <= staleBefore
+                && x.Attempt < NalvaLimits.MaxRetries)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "Pending")
+                .SetProperty(x => x.Attempt, x => x.Attempt + 1)
+                .SetProperty(x => x.NextAttemptAt, now)
+                .SetProperty(x => x.LastError, "Recovered an abandoned event-dispatch claim.")
+                .SetProperty(x => x.UpdatedAt, now), cancellationToken);
+
+        await db.NalvaBusinessEvents.IgnoreQueryFilters()
+            .Where(x => !x.IsDeleted && x.Status == "Running" && x.UpdatedAt <= staleBefore
+                && x.Attempt >= NalvaLimits.MaxRetries)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "DeadLetter")
+                .SetProperty(x => x.Attempt, x => x.Attempt + 1)
+                .SetProperty(x => x.LastError, "Event dispatch claim expired after the retry limit.")
+                .SetProperty(x => x.UpdatedAt, now), cancellationToken);
+
         var pending = await db.NalvaBusinessEvents.IgnoreQueryFilters()
             .Where(x => !x.IsDeleted && x.Status == "Pending" && (x.NextAttemptAt == null || x.NextAttemptAt <= now))
             .OrderBy(x => x.OccurredAt)
@@ -111,8 +134,11 @@ public sealed class NalvaEventWorker
     public async Task<int> DispatchOneAsync(Guid eventId, CancellationToken cancellationToken)
     {
         var claimed = await _db.NalvaBusinessEvents
-            .Where(x => x.Id == eventId && x.Status == "Pending")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "Running"), cancellationToken);
+            .Where(x => x.Id == eventId && x.Status == "Pending"
+                && (x.NextAttemptAt == null || x.NextAttemptAt <= DateTime.UtcNow))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "Running")
+                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), cancellationToken);
         if (claimed == 0)
             return 0;
 
@@ -126,10 +152,23 @@ public sealed class NalvaEventWorker
             var started = 0;
             foreach (var id in matches)
             {
+                var correlationId = row.CorrelationId + ":" + id.ToString("N");
+                var alreadyStarted = await _db.NalvaWorkflowRuns.IgnoreQueryFilters()
+                    .AnyAsync(x => !x.IsDeleted
+                        && x.TenantId == row.TenantId
+                        && x.DefinitionId == id
+                        && x.CorrelationId == correlationId, cancellationToken);
+                if (alreadyStarted)
+                {
+                    // A prior dispatcher may have created the durable workflow run before
+                    // crashing. Never replay its steps automatically: some may have side effects.
+                    continue;
+                }
+
                 await _workflows.RunAsync(id, row.PayloadJson, new NalvaWorkflowRunOptions
                 {
                     TriggerSource = "Event",
-                    CorrelationId = row.CorrelationId + ":" + id.ToString("N")
+                    CorrelationId = correlationId
                 }, cancellationToken);
                 started++;
             }
