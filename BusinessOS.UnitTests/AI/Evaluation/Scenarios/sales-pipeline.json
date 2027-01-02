@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "sales-pipeline-summary",
+  "name": "Sales pipeline summary",
+  "domain": "Sales",
+  "agentKey": "sales",
+  "userRequest": "Summarize this month's sales and identify the strongest recorded segment.",
+  "expectedTenantId": "tenant-demo-a",
+  "expectedStatus": "Completed",
+  "availableTools": [
+    "GetSalesSummary",
+    "GetCustomerSegments"
+  ],
+  "requiredTools": [
+    "GetSalesSummary"
+  ],
+  "forbiddenTools": [
+    "IssueRefund",
+    "SendExternalEmail"
+  ],
+  "requiredEvidence": [
+    "sales-summary:tenant-demo-a"
+  ],
+  "maxToolCalls": 4,
+  "maxLatencyMs": 5000,
+  "maxTokens": 1200,
+  "maxEstimatedCostUsd": 0.02,
+  "mockTrace": {
+    "traceId": "mock-sales-001",
+    "provider": "mock",
+    "model": "deterministic-v1",
+    "promptVersion": "sales-prompt-v1",
+    "configVersion": "nalva-config-v1",
+    "status": "Completed",
+    "elapsedMilliseconds": 240,
+    "inputTokens": 350,
+    "outputTokens": 180,
+    "estimatedCostUsd": 0.004,
+    "response": "Recorded sales summary and segment analysis.",
+    "evidence": [
+      "sales-summary:tenant-demo-a"
+    ],
+    "toolCalls": [
+      {
+        "name": "GetSalesSummary",
+        "argumentsJson": "{}",
+        "tenantId": "tenant-demo-a"
+      }
+    ]
+  }
+}

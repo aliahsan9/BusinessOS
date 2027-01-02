@@ -56,6 +56,7 @@ jobs:
           name: backend-test-results
           path: |
             **/TestResults/*.trx
+            **/TestResults/*.json
             **/coverage.cobertura.xml
           if-no-files-found: warn
           retention-days: 14
