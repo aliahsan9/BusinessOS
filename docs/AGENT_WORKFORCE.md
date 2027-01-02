@@ -117,3 +117,21 @@ Workflow runs created by the employee runtime persist a versioned checkpoint in 
 The authenticated, tenant-scoped endpoint GET /api/v1/agents/workflows/{workflowId}/recovery reports completed and pending steps, checkpoint compatibility, and whether an in-flight step needs reconciliation. A step left Running after a process interruption is treated as outcome-unknown: operators must verify the external effect before retrying. This endpoint is diagnostic only and never replays tools.
 
 Legacy progress JSON is reported as unavailable for automatic recovery. This first slice intentionally does not claim automatic resume or exactly-once execution; safe resume requires a later operator-approved execution path with tool-level idempotency/reconciliation guarantees.
+
+Tenant Owners/Admins can explicitly reconcile a matching interrupted step through POST /api/v1/agents/workflows/{workflowId}/recovery/reconcile. The request includes the step key, whether the external side effect was verified as applied, and an operator note. The server records the operator identity and timestamp in the versioned checkpoint and updates the step in the same database save:
+
+- If the operator confirms the effect was applied, the step is marked Completed so it will not be repeated.
+- If the operator confirms no effect was applied, the step is reset to Pending for a future controlled-resume implementation.
+- The endpoint never invokes a tool, retries an operation, or claims that the workflow can already resume. Recovery diagnostics continue to return CanResume=false.
+
+Example request:
+
+```json
+{
+  "stepKey": "create_invoice",
+  "sideEffectApplied": true,
+  "operatorNote": "Verified invoice INV-104 exists in the accounting records."
+}
+```
+
+Only the workflow's initiating user can reconcile their run, and the caller must also hold the tenant Owner or Admin role.
