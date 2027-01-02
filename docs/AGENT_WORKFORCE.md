@@ -69,8 +69,10 @@ Approval is consent to proceed; it is not execution. The execute endpoint revali
 Tenant admins can:
 - activate/deactivate an employee (with protection for the current default employee);
 - customize display name, role title, specialty, and default language;
-- set a constrained allowed-tool list;
+- set a constrained allowed-tool list and per-agent autonomy level (within the company ceiling);
 - inspect agent audit history.
+
+Changes to an agent's autonomy level are written to the tenant audit log with the acting user, agent key, previous level, new level, and timestamp. Reapplying the same level does not create a duplicate policy-change entry.
 
 Deactivation is also a stop request for that employee: queued tasks for the agent are cancelled and running executions receive a persisted cancellation request. The execution engine checks that flag before each subsequent tool call. A tool call already in progress may finish; deactivation does not roll back external side effects. Reactivating the employee does not clear cancellation requests or replay cancelled tasks.
 
