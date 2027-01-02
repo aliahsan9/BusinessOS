@@ -312,6 +312,10 @@ public sealed class NalvaToolGateway : INalvaToolGateway
             return Fail("Cross-company delegation was blocked.");
 
         var requested = NalvaArgs.Strings(args, "tools");
+        var delegatedContext = args.TryGetProperty("context", out var contextElement)
+            && contextElement.ValueKind == JsonValueKind.Object
+                ? JsonNode.Parse(contextElement.GetRawText()) as JsonObject ?? new JsonObject()
+                : new JsonObject();
         var granted = NalvaJson.Strings(companyAgent.ToolsJson);
         if (requested.Any(toolName => !granted.Contains(toolName, StringComparer.OrdinalIgnoreCase)))
             return Fail("The target agent is not allowed to use one of the requested tools.");
@@ -322,7 +326,8 @@ public sealed class NalvaToolGateway : INalvaToolGateway
             ["mode"] = tool == "CreateAgentTask" ? "queue" : "inline",
             ["targetAgent"] = companyAgent.AgentKey,
             ["objective"] = NalvaArgs.Str(args, "objective") ?? "Delegated work",
-            ["tools"] = new JsonArray(requested.Select(x => (JsonNode)x!).ToArray())
+            ["tools"] = new JsonArray(requested.Select(x => (JsonNode)x!).ToArray()),
+            ["context"] = delegatedContext
         });
     }
 
