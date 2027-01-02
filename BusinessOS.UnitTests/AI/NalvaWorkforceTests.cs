@@ -456,6 +456,38 @@ public class NalvaWorkforceTests
         (await harness.Db.NalvaTasks.FindAsync(queued.Id))!.Status.Should().Be(NalvaStatuses.Paused);
     }
 
+    [Fact]
+    public async Task DeactivatingAgent_CancelsQueuedTasksAndRequestsStopBeforeItsNextTool()
+    {
+        var harness = Harness.Open();
+        await harness.Service.ActivateAsync("sales");
+        var queued = new NalvaTask
+        {
+            AgentKey = "sales",
+            Objective = "Prepare a sales summary.",
+            Status = NalvaStatuses.Queued
+        };
+        var running = new NalvaExecution
+        {
+            AgentKey = "sales",
+            Objective = "Prepare a campaign.",
+            Status = NalvaStatuses.Running,
+            Model = "gpt-4o-mini",
+            PricingVersion = NalvaLimits.PricingVersion
+        };
+        harness.Db.NalvaTasks.Add(queued);
+        harness.Db.NalvaExecutions.Add(running);
+        await harness.Db.SaveChangesAsync();
+
+        await harness.Service.DeactivateAsync("sales");
+
+        queued.Status.Should().Be(NalvaStatuses.Cancelled);
+        running.CancelRequested.Should().BeTrue();
+
+        // The engine's persisted cancellation check prevents another tool call after
+        // the currently executing tool returns. It does not claim to undo that tool.
+    }
+
     private sealed class Harness
     {
         public required BusinessOSDbContext Db { get; init; }
